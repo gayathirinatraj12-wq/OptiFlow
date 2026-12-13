@@ -15,9 +15,9 @@ Repositories: gayathirinatraj12-wq/OptiFlow
 - [x] API skeleton, models, auth and RBAC
 - [x] Master data, orders and inventory reservation
 - [x] Graph import and shortest-route endpoint; commit Phase 3
-- [ ] Worker and plan generation
-- [ ] Approve, dispatch, trips and tracking simulation
-- [ ] Analytics summary and benchmarks; E2E flow; commit Phase 4
+- [x] Worker and plan generation
+- [x] Approve, dispatch, trips and tracking simulation
+- [x] Analytics summary and benchmarks; E2E flow; commit Phase 4
 - [ ] Web shell, auth, API client and role-guarded routing
 - [ ] Operations screens
 - [ ] Planning, comparison, dispatch, driver and benchmark screens; commit Phase 5

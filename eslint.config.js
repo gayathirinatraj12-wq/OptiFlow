@@ -24,7 +24,8 @@ export default tseslint.config(
       ],
       '@typescript-eslint/consistent-type-imports': ['error', { fixStyle: 'inline-type-imports' }],
       'no-console': ['error', { allow: ['warn', 'error'] }],
-      eqeqeq: ['error', 'always'],
+      // `x == null` is the idiomatic null-or-undefined check; everything else must be strict.
+      eqeqeq: ['error', 'always', { null: 'ignore' }],
     },
   },
   {

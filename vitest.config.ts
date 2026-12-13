@@ -23,6 +23,16 @@ export default defineConfig({
           exclude: slowSuites,
         },
       },
+      {
+        esbuild: { jsx: 'automatic' },
+        test: {
+          name: 'web',
+          environment: 'jsdom',
+          include: ['apps/web/**/*.test.{ts,tsx}'],
+          setupFiles: ['apps/web/src/test/setup.ts'],
+          exclude: slowSuites,
+        },
+      },
     ],
   },
 });
