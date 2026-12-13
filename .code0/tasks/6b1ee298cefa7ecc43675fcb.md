@@ -11,7 +11,7 @@ Repositories: gayathirinatraj12-wq/OptiFlow
 - [x] README and decisions doc; commit Phase 1
 - [x] Structures and graph core
 - [x] Scheduling, packing, assignment, search
-- [ ] Routing and planning pipeline
+- [x] Routing and planning pipeline
 - [ ] API skeleton, models, auth and RBAC
 - [ ] Master data, orders and inventory reservation
 - [ ] Graph import and shortest-route endpoint; commit Phase 3
