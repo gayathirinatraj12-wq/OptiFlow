@@ -220,7 +220,10 @@ const planSchema = new Schema(
     tenantId: { type: ObjectId, required: true },
     status: { type: String, enum: enumOf(PlanStatus), required: true },
     request: { type: Schema.Types.Mixed, required: true },
+    /** Ids + versions of every input record (graph, orders, reservations, vehicles). */
     snapshotRefs: { type: Schema.Types.Mixed, default: null },
+    /** The exact planning input, so a candidate can be reproduced and audited. */
+    snapshot: { type: Schema.Types.Mixed, default: null },
     algorithm: { type: String, default: null },
     algorithmVersion: { type: String, default: null },
     progress: { stage: String, percent: Number },
@@ -268,6 +271,10 @@ const tripSchema = new Schema(
     legs: { type: Schema.Types.Mixed, default: [] },
     plannedDistanceM: { type: Number, required: true },
     actualDistanceM: { type: Number, default: 0 },
+    loadWeightG: { type: Number, required: true },
+    loadVolumeCm3: { type: Number, required: true },
+    capacityWeightG: { type: Number, required: true },
+    capacityVolumeCm3: { type: Number, required: true },
     plannedStart: { type: Date, required: true },
     plannedEnd: { type: Date, required: true },
     status: { type: String, enum: enumOf(TripStatus), required: true },

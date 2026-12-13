@@ -5,7 +5,8 @@
   "type": "module",
   "description": "OptiFlow REST API",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./compute": "./src/compute.ts"
   },
   "files": [
     "dist"

@@ -124,6 +124,34 @@ importers:
         specifier: ^8.3.0
         version: 8.5.1(postcss@8.5.35)(tsx@4.23.16)(typescript@5.9.3)
 
+  apps/worker:
+    dependencies:
+      '@optiflow/algorithms':
+        specifier: workspace:*
+        version: link:../../packages/algorithms
+      '@optiflow/api':
+        specifier: workspace:*
+        version: link:../api
+      '@optiflow/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      bullmq:
+        specifier: ^5.34.0
+        version: 5.81.6
+      ioredis:
+        specifier: ^5.4.0
+        version: 5.11.1
+      mongoose:
+        specifier: ^8.9.0
+        version: 8.24.13
+      pino:
+        specifier: ^9.5.0
+        version: 9.14.0
+    devDependencies:
+      tsup:
+        specifier: ^8.3.0
+        version: 8.5.1(postcss@8.5.35)(tsx@4.23.16)(typescript@5.9.3)
+
   packages/algorithms:
     dependencies:
       '@optiflow/contracts':

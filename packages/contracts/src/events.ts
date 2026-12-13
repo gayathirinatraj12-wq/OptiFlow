@@ -43,8 +43,15 @@ export interface InventoryChangedData {
   sku: string;
 }
 
-/** Room naming, shared by the API (join) and the publisher (emit). */
+/**
+ * Room naming, shared by the API (join) and the publisher (emit). Staff roles join their
+ * tenant's staff room; drivers only join their personal room, so they receive events for
+ * their own trips and nothing else (AC-19).
+ */
 export const rooms = {
-  tenant: (tenantId: string) => `tenant:${tenantId}`,
-  trip: (tripId: string) => `trip:${tripId}`,
+  staff: (tenantId: string) => `staff:${tenantId}`,
+  user: (userId: string) => `user:${userId}`,
 } as const;
+
+/** Redis pub/sub channel carrying outbox events from the worker to API socket servers. */
+export const EVENTS_CHANNEL = 'optiflow:events';

@@ -1,0 +1,28 @@
+{
+  "name": "@optiflow/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "OptiFlow background workers: planning, benchmarks, tracking simulation, outbox relay, reservation expiry",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "tsup",
+    "dev": "tsx watch src/main.ts",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@optiflow/algorithms": "workspace:*",
+    "@optiflow/api": "workspace:*",
+    "@optiflow/contracts": "workspace:*",
+    "bullmq": "^5.34.0",
+    "ioredis": "^5.4.0",
+    "mongoose": "^8.9.0",
+    "pino": "^9.5.0"
+  },
+  "devDependencies": {
+    "tsup": "^8.3.0"
+  }
+}

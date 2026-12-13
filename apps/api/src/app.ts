@@ -10,6 +10,7 @@ import { authRoutes } from './routes/auth.routes.js';
 import { graphRoutes } from './routes/graph.routes.js';
 import { masterDataRoutes } from './routes/master-data.routes.js';
 import { ordersRoutes } from './routes/orders.routes.js';
+import { planningRoutes } from './routes/planning.routes.js';
 import type { Services } from './services/container.js';
 
 export interface AppOptions {
@@ -61,6 +62,7 @@ export function createApp({ services, logger, extraRouters = [], readinessChecks
   api.use(masterDataRoutes(services));
   api.use(ordersRoutes(services));
   api.use(graphRoutes(services));
+  api.use(planningRoutes(services));
   for (const r of extraRouters) api.use(r);
   app.use('/api/v1', api);
 
