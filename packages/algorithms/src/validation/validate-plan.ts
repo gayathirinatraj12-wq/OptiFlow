@@ -146,13 +146,20 @@ export function validatePlan(input: PlanningInput, solution: PlanSolution): Viol
       if (order.hardWindow && serviceStart > order.latest + TOL) {
         add('WINDOW', `Order ${order.id} starts after its hard window`, { ...ctx, orderId: order.id });
       }
-      if (!near(arrival, stop.arrival) || !near(serviceStart, stop.serviceStart)) {
+      const departure = serviceStart + order.serviceSec;
+      if (!near(arrival, stop.arrival) || !near(serviceStart, stop.serviceStart) || !near(departure, stop.departure)) {
         add('WINDOW', `Order ${order.id} reports an inconsistent timeline`, { ...ctx, orderId: order.id });
       }
-      t = serviceStart + order.serviceSec;
+      t = departure;
     });
     const end = t + legTimes[route.stops.length]!;
     if (!(end <= vehicle.shiftEnd + TOL)) add('SHIFT', `Vehicle ${vehicle.id} returns after shift end`, ctx);
+    if (!near(route.startTime, vehicle.shiftStart) || (Number.isFinite(end) && !near(route.endTime, end))) {
+      add('SHIFT', `Route for ${vehicle.id} reports inconsistent start or end times`, ctx);
+    }
+    if (!near(route.loadWeightG, weight) || !near(route.loadVolumeCm3, volume)) {
+      add('CAPACITY', `Route for ${vehicle.id} reports a load that does not match its orders`, ctx);
+    }
   }
 
   for (const [id, count] of servedCount) {
@@ -160,6 +167,11 @@ export function validatePlan(input: PlanningInput, solution: PlanSolution): Viol
   }
   const unservedIds = new Set<string>();
   for (const u of solution.unserved) {
+    if (!orders.has(u.orderId)) {
+      add('DUPLICATE_SERVICE', `Unserved entry for unknown order ${u.orderId}`, { orderId: u.orderId });
+    } else if (unservedIds.has(u.orderId)) {
+      add('DUPLICATE_SERVICE', `Order ${u.orderId} is listed as unserved twice`, { orderId: u.orderId });
+    }
     if (servedCount.has(u.orderId)) {
       add('DUPLICATE_SERVICE', `Order ${u.orderId} is both served and unserved`, { orderId: u.orderId });
     }

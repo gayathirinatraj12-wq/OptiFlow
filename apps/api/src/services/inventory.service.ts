@@ -141,8 +141,11 @@ export class InventoryService {
     const available = new Map(stock.map((s) => [`${String(s.warehouseId)}:${s.sku}`, s.onHand - s.reserved]));
     const { graph } = await this.graphs.loadActive(actor.tenantId);
     const dest = graph.indexOf(order.destination.nodeId);
-    const multiDay = order.window.latest.getTime() - order.window.earliest.getTime() >= SECONDS_PER_DAY * 1000;
     const latestSod = secondOfDay(order.window.latest);
+    // Windows spanning a day or crossing midnight UTC are not checked against opening hours.
+    const multiDay =
+      order.window.latest.getTime() - order.window.earliest.getTime() >= SECONDS_PER_DAY * 1000 ||
+      latestSod < secondOfDay(order.window.earliest);
 
     const result: WarehouseCandidate[] = warehouses.map((w) => {
       const c: WarehouseCandidate = { warehouseId: String(w._id), name: w.name, eligible: false };
@@ -405,6 +408,9 @@ export class InventoryService {
     for (const r of due) {
       const actor = systemActor(String(r.tenantId));
       const done = await inTransaction(async (session) => {
+        // Never expire stock held for an approved or dispatched plan: the order owns it now.
+        const owner = await Order.findOne({ _id: r.orderId, tenantId: r.tenantId }).session(session).lean();
+        if (owner && ['PLANNED', 'DISPATCHED'].includes(owner.status)) return false;
         const ok = await this.releaseReservation(session, actor, r._id, 'EXPIRED', { expiresAt: { $lt: now } });
         if (!ok) return false;
         const order = await Order.findOneAndUpdate(

@@ -44,7 +44,8 @@ export interface AccessTokenClaims {
 export const passwordSchema = z
   .string()
   .min(12, 'Password must be at least 12 characters')
-  .max(256);
+  // bcrypt ignores bytes beyond 72; reject longer passwords rather than silently truncating.
+  .refine((p) => new TextEncoder().encode(p).length <= 72, 'Password must be at most 72 bytes');
 
 export const createUserSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(254),

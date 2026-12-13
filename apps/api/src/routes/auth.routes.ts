@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { ErrorCode, loginRequestSchema, type LoginResponse } from '@optiflow/contracts';
 import { Router, type CookieOptions, type Response } from 'express';
 import { AppError } from '../errors.js';
@@ -36,14 +37,20 @@ export function authRoutes(services: Services): Router {
     }
   };
 
+  // Two limits: per client IP (stops password spraying across accounts) and per account
+  // regardless of IP (stops distributed guessing on one account). Keys are built only from
+  // validated, size-bounded fields and hashed, so they cannot be used to exhaust memory.
+  const accountKey = (req: { body: { tenant: string; email: string } }) =>
+    `login-acct:${createHash('sha256').update(`${req.body.tenant}\n${req.body.email}`).digest('hex')}`;
   router.post(
     '/login',
     rateLimit({
-      limit: config.LOGIN_RATE_LIMIT,
+      limit: config.LOGIN_RATE_LIMIT * 5,
       windowSec: config.LOGIN_RATE_WINDOW_SEC,
-      keyOf: (req) => `login:${req.ip}:${String(req.body?.tenant ?? '')}:${String(req.body?.email ?? '').toLowerCase()}`,
+      keyOf: (req) => `login-ip:${req.ip ?? 'unknown'}`,
     }),
     validateBody(loginRequestSchema),
+    rateLimit({ limit: config.LOGIN_RATE_LIMIT, windowSec: config.LOGIN_RATE_WINDOW_SEC, keyOf: accountKey }),
     async (req, res) => send(res, await services.auth.login(req.body)),
   );
 

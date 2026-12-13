@@ -1,0 +1,18 @@
+{
+  "name": "@optiflow/fixtures",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Deterministic demo data, seed script, demo benchmark and route load test",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "seed": "tsx --env-file-if-exists=../.env src/seed.ts",
+    "demo:benchmark": "tsx src/demo-benchmark.ts"
+  },
+  "dependencies": {
+    "@optiflow/algorithms": "workspace:*",
+    "@optiflow/api": "workspace:*",
+    "@optiflow/contracts": "workspace:*",
+    "mongoose": "^8.9.0"
+  }
+}

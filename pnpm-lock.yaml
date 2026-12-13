@@ -204,6 +204,21 @@ importers:
         specifier: ^8.3.0
         version: 8.5.1(postcss@8.5.35)(tsx@4.23.16)(typescript@5.9.3)
 
+  fixtures:
+    dependencies:
+      '@optiflow/algorithms':
+        specifier: workspace:*
+        version: link:../packages/algorithms
+      '@optiflow/api':
+        specifier: workspace:*
+        version: link:../apps/api
+      '@optiflow/contracts':
+        specifier: workspace:*
+        version: link:../packages/contracts
+      mongoose:
+        specifier: ^8.9.0
+        version: 8.24.13
+
   packages/algorithms:
     dependencies:
       '@optiflow/contracts':

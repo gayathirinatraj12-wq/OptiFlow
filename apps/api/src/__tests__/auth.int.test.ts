@@ -78,6 +78,26 @@ describe('auth (PRD §11)', () => {
     expect(statuses[6]).toBe(429);
   });
 
+  it('cannot evade the per-account limit by spoofing X-Forwarded-For', async () => {
+    const statuses: number[] = [];
+    for (let i = 0; i < 7; i++) {
+      const res = await request(h.app)
+        .post('/api/v1/auth/login')
+        .set('X-Forwarded-For', `10.0.0.${i}`)
+        .send({ tenant: h.tenantSlug, email: 'spoof@example.test', password: 'nope' });
+      statuses.push(res.status);
+    }
+    expect(statuses[6]).toBe(429);
+  });
+
+  it('rejects oversized login bodies before they reach the limiter', async () => {
+    const res = await request(h.app)
+      .post('/api/v1/auth/login')
+      .send({ tenant: h.tenantSlug, email: `${'a'.repeat(400_000)}@x.test`, password: 'x' })
+      .expect(400);
+    expect(res.body.code).toBe('LIMIT_EXCEEDED');
+  });
+
   it('enforces roles on admin endpoints', async () => {
     const { token } = await h.userToken('ANALYST');
     const res = await request(h.app)

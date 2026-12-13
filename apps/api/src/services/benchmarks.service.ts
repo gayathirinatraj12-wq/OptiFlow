@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { ALGORITHM_VERSION, type BenchmarkReport } from '@optiflow/algorithms';
 import type { CreateBenchmarkRequest } from '@optiflow/contracts';
 import { BenchmarkRun } from '../db/models.js';
-import { notFound } from '../errors.js';
+import { ErrorCode } from '@optiflow/contracts';
+import { AppError, notFound } from '../errors.js';
 import type { Actor } from '../http/context.js';
 import type { JobQueue } from '../queue.js';
 import { executeBenchmark, type BenchmarkJobInput } from './benchmark-exec.js';
@@ -15,9 +16,23 @@ export const inlineBenchmarkExecutor: BenchmarkExecutor = async (input) => execu
 
 /** FR-17 algorithm laboratory. Only measured values are stored; failures are stored as such. */
 export class BenchmarksService {
-  constructor(private readonly queue: () => JobQueue) {}
+  constructor(
+    private readonly queue: () => JobQueue,
+    private readonly maxActivePerTenant: number,
+  ) {}
 
   async create(actor: Actor, req: CreateBenchmarkRequest) {
+    // Per-tenant fairness: the benchmark queue is shared, so one tenant cannot fill it.
+    const active = await BenchmarkRun.countDocuments({
+      tenantId: oid(actor.tenantId),
+      status: { $in: ['QUEUED', 'RUNNING'] },
+    });
+    if (active >= this.maxActivePerTenant) {
+      throw new AppError(ErrorCode.RATE_LIMITED, 'Too many benchmarks are already queued or running', {
+        active,
+        max: this.maxActivePerTenant,
+      });
+    }
     const datasetHash = createHash('sha256')
       .update(JSON.stringify({ family: req.family, size: req.size, seed: req.seed, generator: ALGORITHM_VERSION }))
       .digest('hex')

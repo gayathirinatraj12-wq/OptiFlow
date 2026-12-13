@@ -18,10 +18,10 @@ Repositories: gayathirinatraj12-wq/OptiFlow
 - [x] Worker and plan generation
 - [x] Approve, dispatch, trips and tracking simulation
 - [x] Analytics summary and benchmarks; E2E flow; commit Phase 4
-- [ ] Web shell, auth, API client and role-guarded routing
-- [ ] Operations screens
-- [ ] Planning, comparison, dispatch, driver and benchmark screens; commit Phase 5
-- [ ] Fixtures, seed and demo benchmark
+- [x] Web shell, auth, API client and role-guarded routing
+- [x] Operations screens
+- [x] Planning, comparison, dispatch, driver and benchmark screens; commit Phase 5
+- [x] Fixtures, seed and demo benchmark
 - [ ] Docs and final verification; commit Phase 6
 
 ---

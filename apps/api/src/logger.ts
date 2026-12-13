@@ -1,21 +1,17 @@
 import { pino, type Logger } from 'pino';
 
 /**
- * Structured JSON logs. Addresses, credentials, tokens and other personal data are redacted
- * (PRD §11) — including anywhere they appear nested in request bodies.
+ * Structured JSON logs. Credentials, tokens, addresses and emails are redacted (PRD §11).
+ * Pino wildcards match one level per `*`, so common nesting depths are listed explicitly;
+ * request bodies are never logged.
  */
+const SENSITIVE = ['password', 'passwordHash', 'accessToken', 'refreshToken', 'token', 'csrfToken', 'address', 'email'];
 export const REDACT_PATHS = [
   'req.headers.authorization',
   'req.headers.cookie',
+  'req.headers["x-csrf-token"]',
   'res.headers["set-cookie"]',
-  '*.password',
-  '*.passwordHash',
-  '*.accessToken',
-  '*.refreshToken',
-  '*.token',
-  '*.address',
-  '*.destination.address',
-  '*.email',
+  ...SENSITIVE.flatMap((k) => [k, `*.${k}`, `*.*.${k}`, `*.*.*.${k}`]),
 ];
 
 export function createLogger(level: string, base: Record<string, unknown> = {}): Logger {

@@ -17,7 +17,14 @@ export function useRealtime() {
   useEffect(() => {
     const token = client.current?.accessToken;
     if (!user || !token) return;
-    const socket = io(API_URL, { auth: { token }, transports: ['websocket'] });
+    // The server closes sockets when the access token expires; reconnect with the current one.
+    const socket = io(API_URL, {
+      auth: (cb) => cb({ token: client.current?.accessToken ?? token }),
+      transports: ['websocket'],
+    });
+    socket.on('disconnect', (reason) => {
+      if (reason === 'io server disconnect') void client.refresh().then(() => socket.connect());
+    });
     socket.on('connect', () => {
       setConnected(true);
       void qc.invalidateQueries();

@@ -6,7 +6,7 @@
 
 OptiFlow is an algorithm-driven logistics platform designed to transform customer orders, warehouse inventory, fleet capacity and road-network data into feasible, explainable delivery plans. Unlike a conventional CRUD application, OptiFlow places custom data structures and algorithms at the center of its backend business logic.
 
-> **Project status:** P0 MVP under development (see `.code0/tasks/` for progress). Performance targets below are proposed, not measured results.
+> **Project status:** P0 MVP implemented. Proposed targets below are PRD targets; measured results for the synthetic demo fixture set are in `fixtures/reports/demo-benchmark.md`. Deferred P1/P2 scope is listed in `docs/limitations.md`.
 
 ## Table of Contents
 
@@ -150,7 +150,7 @@ optiflow/
 
 ### Prerequisites
 
-- Node.js 20.11+ (tested on 22 and 24)
+- Node.js 22.9+ (tested on 24; Docker images and CI use 22)
 - pnpm 9 (`npm install -g pnpm@9`, or `corepack enable pnpm` from an elevated shell)
 - Git
 - Docker and Docker Compose (MongoDB replica set for multi-document transactions, and Redis)
@@ -177,7 +177,75 @@ docker compose -f infra/docker-compose.yml up -d mongo redis
 | `pnpm seed` | Loads the deterministic demo dataset |
 | `pnpm demo:benchmark` | Baseline vs optimized report from measured runs |
 
-The full stack (web, API, worker, Redis, MongoDB) runs with `docker compose -f infra/docker-compose.yml up -d --build`.
+The full stack (web on :8080, API on :4000, worker, Redis, MongoDB; all bound to localhost)
+runs with:
+
+```bash
+export JWT_ACCESS_SECRET="$(node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))")"
+docker compose -f infra/docker-compose.yml up -d --build
+```
+
+The API refuses to start in production mode with a placeholder secret or without
+`COOKIE_SECURE=true`.
+
+### Running locally without Docker images
+
+```bash
+docker compose -f infra/docker-compose.yml up -d mongo redis
+pnpm seed                                    # demo tenant, graph, fleet, 100 orders
+pnpm --filter @optiflow/api dev              # API on http://localhost:4000
+pnpm --filter @optiflow/worker dev           # plan/benchmark/simulation jobs, events, expiry
+pnpm --filter @optiflow/web dev              # web on http://localhost:5173
+```
+
+Set `JWT_ACCESS_SECRET` (32+ characters) in `.env` (copied from `.env.example`) first; the dev
+scripts and `pnpm seed` load it when present. For a single process
+with no Redis and no worker, start the API with `DISABLE_REDIS=true`; jobs then run in-process.
+
+### Demo walkthrough (PRD §12)
+
+`pnpm seed` creates organization **demo**:
+
+- 3 warehouses;
+- 20 vehicles, each with a driver;
+- 5 SKUs;
+- a synthetic road graph of about 2,000 nodes, including a small disconnected island;
+- 100 orders on 15 Dec 2026, with stock reserved.
+
+Every demo user has the password `optiflow-demo-password`, or whatever `DEMO_PASSWORD` is set
+to.
+
+1. Sign in as `dispatcher@demo.optiflow.test`.
+   - The overview shows open orders, stock and exceptions.
+2. **Planning → Generate plan.**
+   - Choose 2026-12-15, then open the plan.
+   - The baseline and optimized candidates are compared on identical inputs.
+   - Every candidate is checked by the independent validator.
+   - Unreachable island orders are listed with their reason codes.
+3. **Approve**, then **Dispatch**.
+   - Approval revalidates every input version first.
+   - Dispatch consumes stock exactly once.
+4. **Dispatch board → Simulate.**
+   - The trip runs: positions move along the route and stops complete.
+   - The overview updates live.
+5. Sign in as a driver, for example `driver01@demo.optiflow.test`, to see only that driver's trip.
+6. To show stale-plan rejection:
+   1. Generate another plan.
+   2. As an admin, close a road with `POST /graphs/edges/status`, or adjust an order or
+      vehicle.
+   3. Approve the plan. The approval is refused with the list of changed inputs.
+
+`pnpm demo:benchmark` regenerates `fixtures/reports/demo-benchmark.md` from measured runs.
+It covers:
+
+- baseline vs optimized planning on 10 seeded scenarios;
+- route-query latency on graphs of 100, 1,000 and 10,000 nodes.
+
+### Further documentation
+
+- `docs/api.md`: endpoints, roles, errors, idempotency and events.
+- `docs/decisions.md`: defaults chosen where the PRD left decisions open.
+- `docs/limitations.md`: deferred P1/P2 scope and MVP simplifications.
 
 ## API Overview
 

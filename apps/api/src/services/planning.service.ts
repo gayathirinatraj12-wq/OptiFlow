@@ -18,7 +18,7 @@ import type { ClientSession, Types } from 'mongoose';
 import type { Config } from '../config.js';
 import { inTransaction } from '../db/connection.js';
 import { Order, Plan, Reservation, Trip, Vehicle, Warehouse } from '../db/models.js';
-import { AppError, invalidTransition, notFound, staleVersion } from '../errors.js';
+import { AppError, businessRule, invalidTransition, notFound, staleVersion } from '../errors.js';
 import { systemActor, type Actor } from '../http/context.js';
 import type { JobQueue } from '../queue.js';
 import { enqueueEvent, oid, paginate, recordAudit, requireObjectId, serialize } from './common.js';
@@ -49,6 +49,16 @@ export interface StaleReason {
   reason: string;
 }
 
+/**
+ * RFC 4180 quoting plus spreadsheet formula neutralisation: imported identifiers (e.g. node
+ * ids) must not execute as formulas or break columns when the export is opened in Excel.
+ */
+export function csvCell(value: unknown): string {
+  let s = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[",\n\r]/.test(s) || s.startsWith("'") ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
 function summarize(result: SolveResult<PlanSolution>) {
   return {
     status: result.status,
@@ -75,6 +85,13 @@ export class PlanningService {
    */
   async createPlan(actor: Actor, req: CreatePlanRequest) {
     const tenantId = oid(actor.tenantId);
+    const active = await Plan.countDocuments({ tenantId, status: { $in: ['QUEUED', 'RUNNING'] } });
+    if (active >= this.config.MAX_ACTIVE_JOBS_PER_TENANT) {
+      throw new AppError(ErrorCode.RATE_LIMITED, 'Too many plans are already queued or running; wait for them to finish', {
+        active,
+        max: this.config.MAX_ACTIVE_JOBS_PER_TENANT,
+      });
+    }
     const graph = await this.graphs.loadActive(actor.tenantId);
     const dayStart = Math.floor(req.planningDate.getTime() / 1000 / DAY) * DAY;
 
@@ -99,6 +116,15 @@ export class PlanningService {
       .lean();
     const warehouses = await Warehouse.find({ tenantId }).lean();
     const refToId = new Map(orders.map((o) => [o.externalRef, String(o._id)]));
+    // Dependencies outside the snapshot that are already delivered are satisfied; drop them.
+    const outsideRefs = [...new Set(orders.flatMap((o) => o.dependsOnRefs))].filter((r) => !refToId.has(r));
+    const satisfied = new Set(
+      outsideRefs.length
+        ? (await Order.find({ tenantId, externalRef: { $in: outsideRefs }, status: 'DELIVERED' }, { externalRef: 1 }).lean()).map(
+            (o) => o.externalRef,
+          )
+        : [],
+    );
     const now = Date.now();
 
     const snapshot: PlanSnapshot = {
@@ -131,7 +157,9 @@ export class PlanningService {
           hardWindow: o.window!.hard ?? true,
           serviceSec: o.serviceDurationSec,
           requiredEquipment: o.requiredEquipment,
-          dependsOn: o.dependsOnRefs.map((ref) => refToId.get(ref) ?? `missing:${ref}`),
+          dependsOn: o.dependsOnRefs
+            .filter((ref) => !satisfied.has(ref))
+            .map((ref) => refToId.get(ref) ?? `missing:${ref}`),
           reserved,
         };
       }),
@@ -318,6 +346,9 @@ export class PlanningService {
       if (plan.version !== version) throw staleVersion('Plan', { currentVersion: plan.version });
       assertTransition('plan', planTransitions, plan.status as PlanStatus, 'APPROVED');
       const solution = plan.candidate as PlanSolution;
+      if (solution.routes.length === 0) {
+        throw businessRule('This plan serves no orders; there is nothing to approve');
+      }
       const reasons = await this.findStaleness(session, tenantId, plan.snapshotRefs as SnapshotRefs, solution);
       if (reasons.length > 0) {
         const stale = await Plan.findOneAndUpdate(
@@ -353,6 +384,7 @@ export class PlanningService {
                 nodeId: s.nodeId,
                 sequence: k,
                 plannedArrival: new Date(s.arrival * 1000),
+                plannedServiceStart: new Date(s.serviceStart * 1000),
                 plannedDeparture: new Date(s.departure * 1000),
                 eta: new Date(s.arrival * 1000),
               })),
@@ -383,10 +415,12 @@ export class PlanningService {
             { session },
           );
           if (changed.modifiedCount !== 1) throw staleVersion('Order');
-          // Keep stock held until the trip can be dispatched and completed.
+          // Keep stock held until the trip can be dispatched and completed — at least a full
+          // reservation TTL from now, even when the planning day is in the past.
+          const holdUntil = Math.max((route.endTime + DAY) * 1000, Date.now() + this.config.RESERVATION_TTL_SEC * 1000);
           await Reservation.updateOne(
             { _id: o.reservationId, status: 'ACTIVE' },
-            { $max: { expiresAt: new Date((route.endTime + DAY) * 1000) } },
+            { $max: { expiresAt: new Date(holdUntil) } },
             { session },
           );
         }
@@ -433,7 +467,16 @@ export class PlanningService {
             { $set: { status: 'DISPATCHED' }, $inc: { version: 1 } },
             { new: true, session },
           ).lean();
-          if (order?.reservationId) await this.inventory.consumeReservation(session, actor, order.reservationId);
+          if (!order) continue; // already dispatched by an earlier, committed attempt
+          // Dispatch must take the stock; if the reservation is gone, roll everything back.
+          const consumed = order.reservationId
+            ? await this.inventory.consumeReservation(session, actor, order.reservationId)
+            : false;
+          if (!consumed) {
+            throw businessRule(`Order ${order.externalRef} no longer has an active stock reservation; cancel and replan`, {
+              orderId: String(order._id),
+            });
+          }
         }
         const t = await Trip.findOneAndUpdate(
           { _id: trip._id, status: 'PLANNED' },
@@ -525,7 +568,9 @@ export class PlanningService {
     for (const r of summary.routes) {
       r.stops.forEach((s, k) =>
         lines.push(
-          [r.vehicleId, k, s.orderId, s.nodeId, new Date(s.arrival * 1000).toISOString(), new Date(s.departure * 1000).toISOString()].join(','),
+          [r.vehicleId, k, s.orderId, s.nodeId, new Date(s.arrival * 1000).toISOString(), new Date(s.departure * 1000).toISOString()]
+            .map(csvCell)
+            .join(','),
         ),
       );
     }

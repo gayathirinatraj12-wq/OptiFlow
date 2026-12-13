@@ -26,7 +26,9 @@ export function createApp({ services, logger, extraRouters = [], readinessChecks
   const { config } = services;
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', 1);
+  // Only trust X-Forwarded-For when a known proxy sits in front; otherwise clients could spoof
+  // their IP and evade per-IP rate limits.
+  app.set('trust proxy', config.TRUST_PROXY_HOPS);
   app.use(requestId);
   app.use(
     pinoHttp({
@@ -43,7 +45,11 @@ export function createApp({ services, logger, extraRouters = [], readinessChecks
       allowedHeaders: ['content-type', 'authorization', 'idempotency-key', 'x-csrf-token', 'x-request-id'],
     }),
   );
-  app.use(express.json({ limit: '25mb' }));
+  // Large bodies are accepted only where they are needed (graph and order imports).
+  const bigJson = express.json({ limit: '25mb' });
+  const smallJson = express.json({ limit: '256kb' });
+  const BIG_BODY_PATHS = new Set(['/api/v1/graphs/import', '/api/v1/orders/import']);
+  app.use((req, res, next) => (BIG_BODY_PATHS.has(req.path) ? bigJson : smallJson)(req, res, next));
   app.use(cookieParser());
 
   app.get('/healthz', (_req, res) => {

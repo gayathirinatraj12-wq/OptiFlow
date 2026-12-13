@@ -60,10 +60,17 @@ export class TripsService {
       const trip = await loadTrip(session, tenantId, _id);
       if (!trip) throw notFound('Trip');
       assertCanAccess(actor, trip);
-      if (ev.sequence <= trip.lastSequence) {
+      // Out-of-order POSITION reports are stale and dropped. State-changing events are kept
+      // even when delivered late (an offline phone may upload COMPLETE after a newer
+      // position); the trip/stop state machines reject anything invalid, and an exact
+      // duplicate sequence is caught by the unique (tripId, sequence) index.
+      if (ev.type === 'POSITION' && ev.sequence <= trip.lastSequence) {
         return { ignored: true as const, reason: 'stale-sequence', trip: serialize(trip) };
       }
-      const set: Record<string, unknown> = { lastSequence: ev.sequence };
+      if (await TrackingEvent.exists({ tripId: _id, sequence: ev.sequence }).session(session)) {
+        return { ignored: true as const, reason: 'duplicate-sequence', trip: serialize(trip) };
+      }
+      const set: Record<string, unknown> = { lastSequence: Math.max(trip.lastSequence, ev.sequence) };
       let status = trip.status as TripStatus;
       const move = (to: TripStatus) => {
         assertTransition('trip', tripTransitions, status, to);
@@ -192,7 +199,13 @@ export class TripsService {
   /** ETA = last actual departure + remaining planned leg travel and service durations. */
   private updateEtas(
     trip: TripDoc,
-    stops: { status?: string | null; eta?: Date | null; plannedArrival: Date; plannedDeparture: Date }[],
+    stops: {
+      status?: string | null;
+      eta?: Date | null;
+      plannedArrival: Date;
+      plannedServiceStart: Date;
+      plannedDeparture: Date;
+    }[],
     from: Date,
   ) {
     const legs = trip.legs as { durationSec: number }[];
@@ -205,9 +218,13 @@ export class TripsService {
         continue;
       }
       if (!started) continue;
+      // arrival = previous departure + leg travel; service starts no earlier than planned
+      // (window opening); departure = service start + service duration. A planned wait is
+      // absorbed when running late instead of being added again.
       t += (legs[k]?.durationSec ?? 0) * 1000;
-      s.eta = new Date(Math.max(t, s.plannedArrival.getTime()));
-      t = s.eta.getTime() + (s.plannedDeparture.getTime() - s.plannedArrival.getTime());
+      s.eta = new Date(t);
+      const serviceMs = s.plannedDeparture.getTime() - s.plannedServiceStart.getTime();
+      t = Math.max(t, s.plannedServiceStart.getTime()) + serviceMs;
     }
   }
 

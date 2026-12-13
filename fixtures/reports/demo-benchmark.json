@@ -1,0 +1,277 @@
+{
+  "generatedAt": "2026-12-13T20:32:40.538Z",
+  "algorithmVersion": "0.1.0",
+  "environment": {
+    "runtime": "node v24.18.0",
+    "platform": "win32/x64",
+    "cpu": "Intel(R) Core(TM) i5-10300H CPU @ 2.50GHz",
+    "cores": 8,
+    "totalMemoryGiB": 15.8
+  },
+  "planning": {
+    "fixtureSeeds": [
+      2026,
+      2027,
+      2028,
+      2029,
+      2030,
+      2031,
+      2032,
+      2033,
+      2034,
+      2035
+    ],
+    "rows": [
+      {
+        "seed": 2026,
+        "baseline": {
+          "status": "FEASIBLE",
+          "feasible": true,
+          "served": 97,
+          "unservedPriority": 23,
+          "distanceKm": 551.788,
+          "runtimeMs": 76.3945
+        },
+        "optimized": {
+          "status": "FEASIBLE",
+          "feasible": true,
+          "served": 97,
+          "unservedPriority": 23,
+          "distanceKm": 439.393,
+          "runtimeMs": 160.42440000000005
+        }
+      },
+      {
+        "seed": 2027,
+        "baseline": {
+          "status": "FEASIBLE",
+          "feasible": true,
+          "served": 98,
+          "unservedPriority": 7,
+          "distanceKm": 515.18,
+          "runtimeMs": 49.887800000000084
+        },
+        "optimized": {
+          "status": "FEASIBLE",
+          "feasible": true,
+          "served": 98,
+          "unservedPriority": 7,
+          "distanceKm": 399.511,
+          "runtimeMs": 89.76109999999994
+        }
+      },
+      {
+        "seed": 2028,
+        "baseline": {
+          "status": "FEASIBLE",
+          "feasible": true,
+          "served": 97,
+          "unservedPriority": 15,
+          "distanceKm": 525.445,
+          "runtimeMs": 48.33280000000002
+        },
+        "optimized": {
+          "status": "FEASIBLE",
+          "feasible": true,
+          "served": 98,
+          "unservedPriority": 9,
+          "distanceKm": 417.58,
+          "runtimeMs": 105.16330000000005
+        }
+      },
+      {
+        "seed": 2029,
+        "baseline": {
+          "status": "FEASIBLE",
+          "feasible": true,
+          "served": 99,
+          "unservedPriority": 3,
+          "distanceKm": 545.805,
+          "runtimeMs": 45.98140000000001
+        },
+        "optimized": {
+          "status": "FEASIBLE",
+          "feasible": true,
+          "served": 99,
+          "unservedPriority": 3,
+          "distanceKm": 432.606,
+          "runtimeMs": 104.81629999999996
+        }
+      },
+      {
+        "seed": 2030,
+        "baseline": {
+          "status": "FEASIBLE",
+          "feasible": true,
+          "served": 99,
+          "unservedPriority": 9,
+          "distanceKm": 575.153,
+          "runtimeMs": 47.15319999999997
+        },
+        "optimized": {
+          "status": "FEASIBLE",
+          "feasible": true,
+          "served": 100,
+          "unservedPriority": 0,
+          "distanceKm": 451.965,
+          "runtimeMs": 90.481
+        }
+      },
+      {
+        "seed": 2031,
+        "baseline": {
+          "status": "FEASIBLE",
+          "feasible": true,
+          "served": 98,
+          "unservedPriority": 16,
+          "distanceKm": 556.139,
+          "runtimeMs": 54.13940000000002
+        },
+        "optimized": {
+          "status": "FEASIBLE",
+          "feasible": true,
+          "served": 98,
+          "unservedPriority": 16,
+          "distanceKm": 449.82,
+          "runtimeMs": 109.91419999999994
+        }
+      },
+      {
+        "seed": 2032,
+        "baseline": {
+          "status": "FEASIBLE",
+          "feasible": true,
+          "served": 97,
+          "unservedPriority": 22,
+          "distanceKm": 526.777,
+          "runtimeMs": 48.10179999999991
+        },
+        "optimized": {
+          "status": "FEASIBLE",
+          "feasible": true,
+          "served": 97,
+          "unservedPriority": 22,
+          "distanceKm": 419.06,
+          "runtimeMs": 82.8934999999999
+        }
+      },
+      {
+        "seed": 2033,
+        "baseline": {
+          "status": "FEASIBLE",
+          "feasible": true,
+          "served": 99,
+          "unservedPriority": 10,
+          "distanceKm": 580.055,
+          "runtimeMs": 48.517900000000054
+        },
+        "optimized": {
+          "status": "FEASIBLE",
+          "feasible": true,
+          "served": 99,
+          "unservedPriority": 10,
+          "distanceKm": 458.377,
+          "runtimeMs": 84.81319999999982
+        }
+      },
+      {
+        "seed": 2034,
+        "baseline": {
+          "status": "FEASIBLE",
+          "feasible": true,
+          "served": 99,
+          "unservedPriority": 5,
+          "distanceKm": 573.548,
+          "runtimeMs": 46.05939999999987
+        },
+        "optimized": {
+          "status": "FEASIBLE",
+          "feasible": true,
+          "served": 99,
+          "unservedPriority": 5,
+          "distanceKm": 461.838,
+          "runtimeMs": 73.22520000000009
+        }
+      },
+      {
+        "seed": 2035,
+        "baseline": {
+          "status": "FEASIBLE",
+          "feasible": true,
+          "served": 97,
+          "unservedPriority": 18,
+          "distanceKm": 491.915,
+          "runtimeMs": 45.60750000000007
+        },
+        "optimized": {
+          "status": "FEASIBLE",
+          "feasible": true,
+          "served": 97,
+          "unservedPriority": 18,
+          "distanceKm": 425.613,
+          "runtimeMs": 102.82639999999992
+        }
+      }
+    ],
+    "summary": {
+      "allFeasible": true,
+      "comparableScenarios": 8,
+      "medianDistanceReduction": 0.20408773577937717,
+      "scenariosWhereOptimizedServesMore": 2,
+      "maxOptimizedRuntimeMs": 160.42440000000005
+    }
+  },
+  "routes": [
+    {
+      "nodes": 100,
+      "edges": 400,
+      "queries": 300,
+      "dijkstra": {
+        "medianMs": 0.01269999999999527,
+        "p95Ms": 0.035000000000081855,
+        "minMs": 0.0027000000000043656,
+        "maxMs": 0.22540000000003602
+      },
+      "astar": {
+        "medianMs": 0.016599999999925785,
+        "p95Ms": 0.045400000000199725,
+        "minMs": 0.0032999999998537533,
+        "maxMs": 0.2656000000001768
+      }
+    },
+    {
+      "nodes": 1000,
+      "edges": 4000,
+      "queries": 300,
+      "dijkstra": {
+        "medianMs": 0.09719999999992979,
+        "p95Ms": 0.19309999999995853,
+        "minMs": 0.00659999999993488,
+        "maxMs": 1.2382000000000062
+      },
+      "astar": {
+        "medianMs": 0.11760000000003856,
+        "p95Ms": 0.29150000000004184,
+        "minMs": 0.005200000000058935,
+        "maxMs": 0.48220000000014807
+      }
+    },
+    {
+      "nodes": 10000,
+      "edges": 40000,
+      "queries": 300,
+      "dijkstra": {
+        "medianMs": 1.4764000000000124,
+        "p95Ms": 3.2021999999997206,
+        "minMs": 0.034099999999853026,
+        "maxMs": 4.323900000000322
+      },
+      "astar": {
+        "medianMs": 1.277100000000246,
+        "p95Ms": 2.8366000000000895,
+        "minMs": 0.06790000000000873,
+        "maxMs": 4.503900000000158
+      }
+    }
+  ]
+}

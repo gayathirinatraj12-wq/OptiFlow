@@ -9,8 +9,9 @@ services:
   mongo:
     image: mongo:7.0
     command: ['--replSet', 'rs0', '--bind_ip_all', '--port', '27017']
+    # Loopback only: the database has no authentication in this local/demo stack.
     ports:
-      - '27017:27017'
+      - '127.0.0.1:27017:27017'
     volumes:
       - mongo-data:/data/db
     healthcheck:
@@ -32,8 +33,9 @@ services:
   redis:
     image: redis:7-alpine
     command: ['redis-server', '--appendonly', 'yes']
+    # Loopback only: Redis carries jobs and events and has no password in this local/demo stack.
     ports:
-      - '6379:6379'
+      - '127.0.0.1:6379:6379'
     volumes:
       - redis-data:/data
     healthcheck:
@@ -55,11 +57,14 @@ services:
       CORS_ORIGINS: http://localhost:8080
       MONGO_URI: mongodb://mongo:27017/optiflow?replicaSet=rs0&directConnection=true
       REDIS_URL: redis://redis:6379
-      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-dev-only-secret-change-me-0123456789abcdef}
-      COOKIE_SECURE: 'false'
+      # Must be set to a random 32+ character value. The placeholder fallback is rejected at
+      # startup when NODE_ENV=production, so the stack fails closed instead of using it.
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-dev-only-placeholder-rejected-in-production}
+      # Browsers treat http://localhost as a secure context, so Secure cookies work locally.
+      COOKIE_SECURE: 'true'
       LOG_LEVEL: info
     ports:
-      - '4000:4000'
+      - '127.0.0.1:4000:4000'
     depends_on:
       mongo:
         condition: service_healthy
@@ -89,7 +94,7 @@ services:
       args:
         VITE_API_URL: http://localhost:4000
     ports:
-      - '8080:80'
+      - '127.0.0.1:8080:80'
     depends_on:
       - api
 

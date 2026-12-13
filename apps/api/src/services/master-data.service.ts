@@ -6,7 +6,7 @@ import type {
 } from '@optiflow/contracts';
 import { ErrorCode, vehicleTransitions, assertTransition, type VehicleStatus } from '@optiflow/contracts';
 import type { Model } from 'mongoose';
-import { Product, User, Vehicle, Warehouse } from '../db/models.js';
+import { Product, Trip, User, Vehicle, Warehouse } from '../db/models.js';
 import { AppError, notFound, staleVersion } from '../errors.js';
 import type { Actor } from '../http/context.js';
 import { oid, paginate, recordAudit, requireObjectId, serialize } from './common.js';
@@ -108,10 +108,20 @@ export class MasterDataService {
 
   async updateVehicle(actor: Actor, id: string, patch: Partial<VehicleInput> & Versioned) {
     await this.checkVehicleRefs(actor, patch);
-    if (patch.status) {
-      const current = await Vehicle.findOne({ _id: requireObjectId(id), tenantId: oid(actor.tenantId) }).lean();
+    const touchesAssignment =
+      patch.status !== undefined || patch.depotWarehouseId !== undefined || patch.capacity !== undefined;
+    if (touchesAssignment) {
+      const tenantId = oid(actor.tenantId);
+      const current = await Vehicle.findOne({ _id: requireObjectId(id), tenantId }).lean();
       if (!current) throw notFound('Vehicle');
-      if (current.status !== patch.status) {
+      // ASSIGNED / IN_TRANSIT are owned by plan approval and trips, never set by hand, and a
+      // vehicle with a live trip cannot change depot, capacity or status underneath it.
+      const live = await Trip.exists({ tenantId, vehicleId: current._id, status: { $nin: ['COMPLETED', 'CANCELLED'] } });
+      if (live) throw new AppError(ErrorCode.BUSINESS_RULE, 'Vehicle has an active trip; finish or cancel it first');
+      if (patch.status && current.status !== patch.status) {
+        if (['ASSIGNED', 'IN_TRANSIT'].includes(patch.status) || ['ASSIGNED', 'IN_TRANSIT'].includes(current.status)) {
+          throw new AppError(ErrorCode.BUSINESS_RULE, 'Assignment states are managed by plans and trips');
+        }
         assertTransition('vehicle', vehicleTransitions, current.status as VehicleStatus, patch.status);
       }
     }

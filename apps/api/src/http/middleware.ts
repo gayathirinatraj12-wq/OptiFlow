@@ -15,6 +15,8 @@ import { AppError, forbidden } from '../errors.js';
 import { authOf } from './context.js';
 
 const REQUEST_ID_RE = /^[A-Za-z0-9._-]{8,100}$/;
+/** An IN_PROGRESS idempotency key older than this is treated as abandoned (holder crashed). */
+const IDEMPOTENCY_LOCK_MS = 60_000;
 
 export const requestId: RequestHandler = (req, res, next) => {
   const incoming = req.header('x-request-id');
@@ -117,12 +119,14 @@ export function idempotent(options: { required?: boolean } = {}): RequestHandler
     const auth = authOf(req);
     const scope = `${auth.tenantId}:${auth.userId}:${req.method}:${req.baseUrl}${req.path}:${key}`;
     const requestHash = createHash('sha256').update(JSON.stringify(req.body ?? {})).digest('hex');
+    const now = new Date();
     try {
       await IdempotencyKey.create({
         scope,
         requestHash,
         state: 'IN_PROGRESS',
-        expiresAt: new Date(Date.now() + 24 * 3600 * 1000),
+        lockedAt: now,
+        expiresAt: new Date(now.getTime() + 24 * 3600 * 1000),
       });
     } catch (e) {
       if ((e as { code?: number }).code !== 11000) throw e;
@@ -131,23 +135,34 @@ export function idempotent(options: { required?: boolean } = {}): RequestHandler
       if (existing.requestHash !== requestHash) {
         throw new AppError(ErrorCode.IDEMPOTENCY_CONFLICT, 'Idempotency-Key was used with a different request');
       }
-      if (existing.state !== 'DONE') {
+      if (existing.state === 'DONE') {
+        res.setHeader('idempotent-replay', 'true');
+        res.status(existing.responseStatus ?? 200).json(existing.responseBody);
+        return;
+      }
+      // An IN_PROGRESS key whose holder crashed is reclaimed after the lock timeout; the
+      // conditional update makes sure only one retry wins the takeover.
+      const reclaimed = await IdempotencyKey.updateOne(
+        { scope, state: 'IN_PROGRESS', lockedAt: { $lt: new Date(now.getTime() - IDEMPOTENCY_LOCK_MS) } },
+        { lockedAt: now },
+      );
+      if (reclaimed.modifiedCount !== 1) {
         throw new AppError(ErrorCode.CONFLICT, 'A request with this Idempotency-Key is still in progress');
       }
-      res.setHeader('idempotent-replay', 'true');
-      res.status(existing.responseStatus ?? 200).json(existing.responseBody);
-      return;
     }
     const originalJson = res.json.bind(res);
     res.json = (body: unknown) => {
       const status = res.statusCode;
+      // Only successful outcomes are replayed. Errors release the key so a retry (e.g. after
+      // restocking or a transient failure) runs again instead of replaying the failure.
       const store =
-        status < 500
+        status < 400
           ? IdempotencyKey.updateOne({ scope }, { state: 'DONE', responseStatus: status, responseBody: body })
-          : IdempotencyKey.deleteOne({ scope }); // server errors may be retried with the same key
+          : IdempotencyKey.deleteOne({ scope });
       store.then(
         () => originalJson(body),
-        () => originalJson(body),
+        // If the outcome cannot be recorded, release the key rather than leave it locked.
+        () => IdempotencyKey.deleteOne({ scope }).finally(() => originalJson(body)),
       );
       return res;
     };

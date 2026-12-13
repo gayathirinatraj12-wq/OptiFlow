@@ -20,7 +20,21 @@ export function attachRealtime(server: HttpServer, opts: { secret: string; corsO
       const token = socket.handshake.auth?.token as string | undefined;
       if (!token) return next(new Error('unauthenticated'));
       const claims = jwt.verify(token, opts.secret, { algorithms: ['HS256'] }) as jwt.JwtPayload;
+      if (
+        typeof claims.sub !== 'string' ||
+        typeof claims.tid !== 'string' ||
+        typeof claims.role !== 'string' ||
+        typeof claims.exp !== 'number'
+      ) {
+        return next(new Error('unauthenticated'));
+      }
       socket.data.user = { id: claims.sub, tenantId: claims.tid, role: claims.role };
+      // Authorisation is re-established on every reconnect: close the socket when the access
+      // token expires so a revoked or downgraded user stops receiving events.
+      const ttl = claims.exp * 1000 - Date.now();
+      const timer = setTimeout(() => socket.disconnect(true), Math.max(0, ttl));
+      timer.unref();
+      socket.once('disconnect', () => clearTimeout(timer));
       next();
     } catch {
       next(new Error('unauthenticated'));

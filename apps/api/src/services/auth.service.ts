@@ -10,8 +10,6 @@ import { oid, recordAudit, serialize } from './common.js';
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
-// Constant-cost comparison target so unknown users take as long as wrong passwords.
-const DUMMY_HASH = bcrypt.hashSync('optiflow-timing-equaliser', 10);
 
 export interface IssuedTokens {
   accessToken: string;
@@ -23,7 +21,15 @@ export interface IssuedTokens {
 }
 
 export class AuthService {
-  constructor(private readonly config: Config) {}
+  /**
+   * Comparison target for unknown users. Same cost as real hashes, so unknown tenants/emails
+   * take as long as wrong passwords and response timing does not reveal valid accounts.
+   */
+  private readonly dummyHash: string;
+
+  constructor(private readonly config: Config) {
+    this.dummyHash = bcrypt.hashSync('optiflow-timing-equaliser', config.BCRYPT_COST);
+  }
 
   hashPassword(password: string): Promise<string> {
     return bcrypt.hash(password, this.config.BCRYPT_COST);
@@ -63,7 +69,7 @@ export class AuthService {
     const user = tenant
       ? await User.findOne({ tenantId: tenant._id, email: req.email }).lean()
       : null;
-    const ok = await bcrypt.compare(req.password, user?.passwordHash ?? DUMMY_HASH);
+    const ok = await bcrypt.compare(req.password, user?.passwordHash ?? this.dummyHash);
     if (!tenant || !user || !ok || !user.active) throw invalid;
     const authUser: AuthUser = {
       id: String(user._id),

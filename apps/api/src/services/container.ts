@@ -48,7 +48,7 @@ export function createServices(config: Config, initialQueue?: JobQueue): Service
     planning: new PlanningService(config, graphs, inventory, getQueue),
     trips: new TripsService(graphs),
     analytics: new AnalyticsService(),
-    benchmarks: new BenchmarksService(getQueue),
+    benchmarks: new BenchmarksService(getQueue, config.MAX_ACTIVE_JOBS_PER_TENANT),
     queue: getQueue,
     setQueue: (q) => {
       queue = q;

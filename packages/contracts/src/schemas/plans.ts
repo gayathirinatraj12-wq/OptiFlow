@@ -81,5 +81,18 @@ export const createBenchmarkSchema = z
   .refine((b) => b.algorithms.every((a) => benchmarkAlgorithms[b.family].includes(a)), {
     message: 'Unknown algorithm for this family',
     path: ['algorithms'],
+  })
+  .refine((b) => b.size <= benchmarkMaxSize[b.family], {
+    message: 'Input size too large for this problem family',
+    path: ['size'],
   });
+
+/** Per-family input caps keep memory bounded (an n×n matrix, an n·C DP table, …). */
+export const benchmarkMaxSize: Readonly<Record<BenchmarkFamily, number>> = {
+  'shortest-path': 20_000,
+  routing: 500,
+  assignment: 300,
+  knapsack: 1_000,
+  'string-search': 20_000,
+};
 export type CreateBenchmarkRequest = z.infer<typeof createBenchmarkSchema>;

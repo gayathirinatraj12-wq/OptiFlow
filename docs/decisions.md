@@ -16,5 +16,10 @@ so behaviour is predictable, and marks which still need an owner before producti
 | Failed delivery | Order FAILED may return to PENDING as a new attempt (`attempt` counter incremented); stock must be re-reserved. | contracts state machine | Decided |
 | Map / road data provider | Synthetic seeded graph for the demo; OpenStreetMap raster tiles only as a visual backdrop in the web UI. | fixtures, web | **Open**: choose provider and licence before production |
 | Operating region, data retention, hardware budget, team capacity | Not decided. | — | **Open** |
+| Order cancellation | Allowed from DRAFT, PENDING or RESERVED. A PLANNED order must have its plan cancelled first; once dispatched, an order ends as DELIVERED or FAILED. | API orders/inventory services | Decided |
+| Plan inputs | Plans include PENDING and RESERVED orders. Orders without an active reservation appear as unserved with `NO_STOCK`. Approval extends reservations to the trip end plus 24 h so they cannot expire before dispatch. | API planning service | Decided |
+| Graph storage | Each graph version is stored as a header document plus node/edge chunks of 5,000 items, keeping documents bounded (PRD §09). Versions are immutable; closing an edge creates a new version. | API graph service | Decided |
+| Warehouse ranking cost | Network distance × `WAREHOUSE_COST_PER_KM_MINOR` (default 40) + warehouse handling cost. | API inventory service | Default |
+| Single-process mode | `DISABLE_REDIS=true` runs jobs, the outbox relay and expiry inside the API process. This is for demos and tests only. | API main | Decided |
 | Password hashing | bcrypt (cost 12) via `bcryptjs` (pure JS, no native build step on Windows/Alpine). | API auth | Decided |
 | Tokens | 15-minute JWT access token (bearer header); 14-day rotating refresh token in an HttpOnly, SameSite=Strict cookie, stored hashed, with reuse detection; refresh guarded by double-submit CSRF token. | API auth | Decided |
