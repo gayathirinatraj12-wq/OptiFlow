@@ -1,0 +1,16 @@
+{
+  "name": "@optiflow/algorithms",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "OptiFlow optimization engine: pure TypeScript, no I/O",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@optiflow/contracts": "workspace:*"
+  }
+}

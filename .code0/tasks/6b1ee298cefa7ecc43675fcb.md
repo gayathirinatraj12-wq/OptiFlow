@@ -8,9 +8,9 @@ Repositories: gayathirinatraj12-wq/OptiFlow
 - [x] Monorepo workspace and tooling
 - [x] packages/contracts
 - [x] Infra: Docker Compose, Dockerfiles, CI
-- [ ] README and decisions doc; commit Phase 1
-- [ ] Structures and graph core
-- [ ] Scheduling, packing, assignment, search
+- [x] README and decisions doc; commit Phase 1
+- [x] Structures and graph core
+- [x] Scheduling, packing, assignment, search
 - [ ] Routing and planning pipeline
 - [ ] API skeleton, models, auth and RBAC
 - [ ] Master data, orders and inventory reservation
