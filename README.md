@@ -2,11 +2,11 @@
 
 **Intelligent Logistics, Delivery and Resource Optimization Platform**
 
-![MERN](https://img.shields.io/badge/Stack-MERN-339933) ![TypeScript](https://img.shields.io/badge/Language-TypeScript-3178C6) ![Status](https://img.shields.io/badge/Status-Planned-orange)
+![MERN](https://img.shields.io/badge/Stack-MERN-339933) ![TypeScript](https://img.shields.io/badge/Language-TypeScript-3178C6) ![Status](https://img.shields.io/badge/Status-In%20development-orange)
 
 OptiFlow is an algorithm-driven logistics platform designed to transform customer orders, warehouse inventory, fleet capacity and road-network data into feasible, explainable delivery plans. Unlike a conventional CRUD application, OptiFlow places custom data structures and algorithms at the center of its backend business logic.
 
-> **Project status:** Proposed specification / development phase. Features, architecture and performance targets below describe the intended product, not verified completed implementations.
+> **Project status:** P0 MVP under development (see `.code0/tasks/` for progress). Performance targets below are proposed, not measured results.
 
 ## Table of Contents
 
@@ -112,22 +112,22 @@ MongoDB is the authoritative data store. Redis supports caching and background j
 
 ## Technology Stack
 
-| Layer | Planned technology |
+| Layer | Technology |
 | --- | --- |
-| Frontend | React, TypeScript, Tailwind CSS |
-| Visualization | Leaflet, OpenStreetMap, Recharts, React Flow |
+| Frontend | React, TypeScript, Vite |
+| Visualization | Leaflet, OpenStreetMap |
 | Backend | Node.js, Express, TypeScript |
-| Database | MongoDB, Mongoose |
+| Database | MongoDB (replica set), Mongoose |
 | Queue and cache | Redis, BullMQ |
 | Real-time events | Socket.IO |
 | Compute isolation | Node.js Worker Threads |
-| Testing | Jest, Supertest, Playwright |
+| Validation | zod schemas shared by API and web |
+| Testing | Vitest, fast-check (property tests), Supertest, Testing Library |
+| Tooling | pnpm workspaces, ESLint, Prettier |
 | Infrastructure | Docker, Docker Compose, GitHub Actions |
 | Version control | Git, `main` branch |
 
 ## Repository Structure
-
-Proposed monorepo layout:
 
 ```text
 optiflow/
@@ -136,20 +136,13 @@ optiflow/
 │   ├── api/                 # Express API and business services
 │   └── worker/              # Background optimization jobs
 ├── packages/
-│   ├── algorithms/
-│   │   ├── graph/
-│   │   ├── routing/
-│   │   ├── assignment/
-│   │   ├── packing/
-│   │   ├── scheduling/
-│   │   ├── searching/
-│   │   ├── structures/
-│   │   └── benchmarks/
-│   └── contracts/           # Shared types and validation contracts
-├── docs/                    # PRD and technical specifications
-├── fixtures/                # Reproducible synthetic datasets
-├── infra/                   # Deployment configuration
-├── AGENTS.md
+│   ├── algorithms/          # graph, routing, assignment, packing, scheduling,
+│   │                        # search, structures, validation, planning, benchmarks
+│   └── contracts/           # Shared schemas, types, error codes, state machines, events
+├── docs/                    # Decisions, API reference, limitations
+├── fixtures/                # Reproducible synthetic datasets, seed and demo scripts
+├── infra/                   # Docker Compose and Dockerfiles
+├── .github/workflows/       # CI
 └── README.md
 ```
 
@@ -157,32 +150,34 @@ optiflow/
 
 ### Prerequisites
 
-- Node.js (supported LTS version) and npm
+- Node.js 20.11+ (tested on 22 and 24)
+- pnpm 9 (`npm install -g pnpm@9`, or `corepack enable pnpm` from an elevated shell)
 - Git
-- Docker and Docker Compose
-- MongoDB replica set (required for multi-document transactions)
-- Redis
+- Docker and Docker Compose (MongoDB replica set for multi-document transactions, and Redis)
 
 ### Local setup
-
-The following commands are the intended setup interface after project scaffolding. The repository URL, scripts, Compose configuration and environment template must be confirmed against the actual implementation.
 
 ```bash
 git clone <repository-url>
 cd optiflow
 git switch main
-npm install
+pnpm install
+cp .env.example .env            # then set JWT_ACCESS_SECRET; never commit secrets
+docker compose -f infra/docker-compose.yml up -d mongo redis
 ```
 
-Copy the environment template once it is available and configure local credentials. Proposed variables include `MONGODB_URI`, `REDIS_URL`, `JWT_SECRET`, `PORT` and `CORS_ORIGIN`. Never commit secrets.
+| Script | What it does |
+| --- | --- |
+| `pnpm lint` | ESLint over the whole workspace |
+| `pnpm typecheck` | `tsc --noEmit` in every package |
+| `pnpm test` | Unit and property tests (no services needed) |
+| `pnpm test:integration` | API integration tests against Docker MongoDB/Redis |
+| `pnpm test:e2e` | Full order → reserve → plan → approve → dispatch → deliver flow at API level |
+| `pnpm build` | Builds api, worker and web |
+| `pnpm seed` | Loads the deterministic demo dataset |
+| `pnpm demo:benchmark` | Baseline vs optimized report from measured runs |
 
-```bash
-# Proposed commands; available after scaffolding
-docker compose up -d
-npm run dev
-```
-
-The Compose environment is intended to include the web application, API, worker, Redis and MongoDB replica set. Use the finalized project configuration for service ports and startup instructions.
+The full stack (web, API, worker, Redis, MongoDB) runs with `docker compose -f infra/docker-compose.yml up -d --build`.
 
 ## API Overview
 
@@ -200,13 +195,13 @@ The Compose environment is intended to include the web application, API, worker,
 | GET | `/plans/:id` | Retrieve candidate or progress |
 | POST | `/plans/:id/approve` | Revalidate and approve plan |
 | POST | `/plans/:id/dispatch` | Dispatch approved plan |
-| POST | `/plans/:id/replan` | Request remaining-work plan |
+| POST | `/plans/:id/replan` | Request remaining-work plan (P1) |
 | POST | `/trips/:id/events` | Record driver event |
 | POST | `/benchmarks` | Queue benchmark |
 | GET | `/benchmarks/:id` | Retrieve benchmark results |
 | GET | `/analytics/summary` | Retrieve operational metrics |
 
-Planned WebSocket events: `plan.progress`, `plan.ready`, `plan.failed`, `trip.updated`, `inventory.changed`.
+All endpoints live under `/api/v1`. WebSocket events: `plan.progress`, `plan.ready`, `plan.failed`, `trip.updated`, `inventory.changed`.
 
 ## Testing and Benchmarking
 
@@ -259,7 +254,7 @@ The 10-week MVP estimate assumes one developer with full-stack familiarity. The 
 
 ## Documentation
 
-The OptiFlow Product Requirements Document (PRD v1.0) is the primary functional specification. Maintain architecture, algorithm, database, API, security and testing documentation in `docs/` as development progresses.
+The OptiFlow Product Requirements Document (PRD v1.0) is the primary functional specification. Defaults chosen where the PRD leaves decisions open are recorded in `docs/decisions.md`; architecture, API, security and testing documentation is maintained in `docs/` as development progresses.
 
 ## License
 

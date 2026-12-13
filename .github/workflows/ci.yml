@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Lint, typecheck, unit tests, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+  integration:
+    name: Integration and E2E tests
+    runs-on: ubuntu-latest
+    needs: checks
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Start MongoDB replica set and Redis
+        run: docker compose -f infra/docker-compose.yml up -d --wait mongo redis
+      - run: pnpm test:integration
+        env:
+          MONGO_URI: mongodb://localhost:27017/optiflow?replicaSet=rs0&directConnection=true
+          REDIS_URL: redis://localhost:6379
+      - run: pnpm test:e2e
+        env:
+          MONGO_URI: mongodb://localhost:27017/optiflow?replicaSet=rs0&directConnection=true
+          REDIS_URL: redis://localhost:6379
+
+  images:
+    name: Build images
+    runs-on: ubuntu-latest
+    needs: checks
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose -f infra/docker-compose.yml build

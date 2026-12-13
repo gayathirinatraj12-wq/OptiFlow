@@ -1,0 +1,98 @@
+# Local stack (PRD §11): web, API, worker, Redis and a single-node MongoDB replica set.
+# Replica set mode is required for multi-document transactions (reservations, approval, dispatch).
+#
+#   docker compose -f infra/docker-compose.yml up -d mongo redis   # services for tests / local dev
+#   docker compose -f infra/docker-compose.yml up -d --build        # full stack
+name: optiflow
+
+services:
+  mongo:
+    image: mongo:7.0
+    command: ['--replSet', 'rs0', '--bind_ip_all', '--port', '27017']
+    ports:
+      - '27017:27017'
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      # Initiates the replica set on first run, then reports healthy once a primary exists.
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - >-
+          try { rs.status().ok } catch (e) {
+          rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27017' }] }).ok };
+          db.hello().isWritablePrimary ? 0 : quit(1)
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine
+    command: ['redis-server', '--appendonly', 'yes']
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build:
+      context: ..
+      dockerfile: infra/docker/node-app.Dockerfile
+      args:
+        APP_DIR: apps/api
+        APP_NAME: '@optiflow/api'
+    environment: &app-env
+      NODE_ENV: production
+      API_PORT: '4000'
+      CORS_ORIGINS: http://localhost:8080
+      MONGO_URI: mongodb://mongo:27017/optiflow?replicaSet=rs0&directConnection=true
+      REDIS_URL: redis://redis:6379
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-dev-only-secret-change-me-0123456789abcdef}
+      COOKIE_SECURE: 'false'
+      LOG_LEVEL: info
+    ports:
+      - '4000:4000'
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ..
+      dockerfile: infra/docker/node-app.Dockerfile
+      args:
+        APP_DIR: apps/worker
+        APP_NAME: '@optiflow/worker'
+    environment: *app-env
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ..
+      dockerfile: infra/docker/web.Dockerfile
+      args:
+        VITE_API_URL: http://localhost:4000
+    ports:
+      - '8080:80'
+    depends_on:
+      - api
+
+volumes:
+  mongo-data:
+  redis-data:
