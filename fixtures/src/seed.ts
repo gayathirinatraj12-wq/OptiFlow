@@ -1,18 +1,73 @@
 /**
  * Loads the deterministic demo dataset (PRD §12) into MongoDB.
  *
- *   pnpm seed            # seeds tenant "demo" if it does not exist yet
+ *   pnpm seed            # seeds the OptiFlow sample organization if it does not exist yet
  *   pnpm seed -- --reset # drops the configured database first (refused in production)
  *
  * Reads MONGO_URI (default: local replica set). Demo users share DEMO_PASSWORD.
  */
-import { createServices, loadConfig, connectMongo, disconnectMongo, Tenant, type Actor } from '@optiflow/api';
+import {
+  createServices,
+  loadConfig,
+  connectMongo,
+  disconnectMongo,
+  Tenant,
+  User,
+  type Actor,
+} from '@optiflow/api';
 import mongoose from 'mongoose';
 import { buildDemoData, DEMO_SEED } from './demo-data.js';
 
-const DEMO_TENANT = 'demo';
+const TENANT_SLUG = 'optiflow';
 const DEMO_DAY = process.env.DEMO_DAY ?? '2026-12-15';
-const PASSWORD = process.env.DEMO_PASSWORD ?? 'optiflow-demo-password';
+const PASSWORD = process.env.DEMO_PASSWORD ?? 'optiflow-interview-password';
+
+async function renameExistingTenant(passwordHash: string) {
+  const previousTenant = await Tenant.findOne({ slug: 'demo' }).lean();
+  if (!previousTenant) return;
+
+  if (await Tenant.exists({ slug: TENANT_SLUG })) {
+    throw new Error('Both "demo" and "optiflow" organizations exist; resolve the duplicate before seeding.');
+  }
+
+  const session = await mongoose.startSession();
+  try {
+    await session.withTransaction(async () => {
+      const users = await User.find({
+        tenantId: previousTenant._id,
+        email: /@demo\.optiflow\.test$/,
+      }).session(session);
+      const names: Record<string, string> = {
+        admin: 'Alex Admin',
+        dispatcher: 'Dana',
+        'warehouse-operator': 'Omar Operator',
+        analyst: 'Ana Analyst',
+      };
+      for (const user of users) {
+        const account = user.email.slice(0, user.email.indexOf('@'));
+        await User.updateOne(
+          { _id: user._id, tenantId: previousTenant._id },
+          {
+            $set: {
+              email: user.email.replace(/@demo\.optiflow\.test$/, '@optiflow.test'),
+              passwordHash,
+              ...(names[account] ? { name: names[account] } : {}),
+            },
+          },
+          { session },
+        );
+      }
+      await Tenant.updateOne(
+        { _id: previousTenant._id, slug: 'demo' },
+        { $set: { slug: TENANT_SLUG, name: 'OptiFlow' } },
+        { session },
+      );
+    });
+  } finally {
+    await session.endSession();
+  }
+  console.log('Renamed the existing organization and sample accounts without clearing its data.');
+}
 
 async function main() {
   const config = loadConfig({
@@ -28,27 +83,29 @@ async function main() {
     await mongoose.connection.dropDatabase();
     await connectMongo(config.MONGO_URI); // recreate indexes
   }
-  if (await Tenant.exists({ slug: DEMO_TENANT })) {
-    console.log(`Tenant "${DEMO_TENANT}" already exists. Run "pnpm seed -- --reset" to recreate it.`);
+  const services = createServices(config);
+  await renameExistingTenant(await services.auth.hashPassword(PASSWORD));
+
+  if (await Tenant.exists({ slug: TENANT_SLUG })) {
+    console.log(`Organization "${TENANT_SLUG}" already exists.`);
     return;
   }
 
-  const services = createServices(config);
   const data = buildDemoData(DEMO_SEED, DEMO_DAY);
-  const { tenantId, adminId } = await services.auth.bootstrapTenant(DEMO_TENANT, 'OptiFlow Demo', {
-    email: 'admin@demo.optiflow.test',
-    name: 'Demo Admin',
+  const { tenantId, adminId } = await services.auth.bootstrapTenant(TENANT_SLUG, 'OptiFlow', {
+    email: 'admin@optiflow.test',
+    name: 'Alex Admin',
     password: PASSWORD,
   });
   const actor: Actor = { tenantId, userId: adminId, role: 'ADMIN' };
 
   for (const [role, name] of [
-    ['DISPATCHER', 'Dana Dispatcher'],
+    ['DISPATCHER', 'Dana'],
     ['WAREHOUSE_OPERATOR', 'Omar Operator'],
     ['ANALYST', 'Ana Analyst'],
   ] as const) {
     await services.auth.createUser(actor, {
-      email: `${role.toLowerCase().replace('_', '-')}@demo.optiflow.test`,
+      email: `${role.toLowerCase().replace('_', '-')}@optiflow.test`,
       name,
       role,
       password: PASSWORD,
@@ -93,7 +150,7 @@ async function main() {
   console.log('Creating 20 drivers and vehicles…');
   for (const [i, v] of data.vehicles.entries()) {
     const driver = await services.auth.createUser(actor, {
-      email: `driver${String(i + 1).padStart(2, '0')}@demo.optiflow.test`,
+      email: `driver${String(i + 1).padStart(2, '0')}@optiflow.test`,
       name: `Driver ${i + 1}`,
       role: 'DRIVER',
       password: PASSWORD,
@@ -136,12 +193,12 @@ async function main() {
     }
   }
 
-  console.log(`\nSeeded tenant "${DEMO_TENANT}" for delivery day ${DEMO_DAY} (seed ${DEMO_SEED}).`);
+  console.log(`\nSeeded organization "${TENANT_SLUG}" for delivery day ${DEMO_DAY} (seed ${DEMO_SEED}).`);
   console.log(`  ${reserved}/100 orders reserved; ${failures.length} left PENDING (they appear as unserved with a reason):`);
   for (const f of failures) console.log(`    - ${f}`);
-  console.log('\nSign in with organization "demo" and password from DEMO_PASSWORD (default shown in README):');
-  console.log('  admin@demo.optiflow.test, dispatcher@demo.optiflow.test, warehouse-operator@demo.optiflow.test,');
-  console.log('  analyst@demo.optiflow.test, driver01…driver20@demo.optiflow.test');
+  console.log('\nSign in with organization "optiflow" and password from DEMO_PASSWORD (default shown in README):');
+  console.log('  admin@optiflow.test, dispatcher@optiflow.test, warehouse-operator@optiflow.test,');
+  console.log('  analyst@optiflow.test, driver01…driver20@optiflow.test');
 }
 
 main()

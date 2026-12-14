@@ -163,7 +163,7 @@ cd optiflow
 git switch main
 pnpm install
 cp .env.example .env            # then set JWT_ACCESS_SECRET; never commit secrets
-docker compose -f infra/docker-compose.yml up -d mongo redis
+docker compose -f infra/docker-compose.yml up -d mongo redis seed
 ```
 
 | Script | What it does |
@@ -174,16 +174,22 @@ docker compose -f infra/docker-compose.yml up -d mongo redis
 | `pnpm test:integration` | API integration tests against Docker MongoDB/Redis |
 | `pnpm test:e2e` | Full order → reserve → plan → approve → dispatch → deliver flow at API level |
 | `pnpm build` | Builds api, worker and web |
-| `pnpm seed` | Loads the deterministic demo dataset |
+| `pnpm seed` | Loads the sample dataset if the OptiFlow organization does not exist yet |
 | `pnpm demo:benchmark` | Baseline vs optimized report from measured runs |
 
 The full stack (web on :8080, API on :4000, worker, Redis, MongoDB; all bound to localhost)
-runs with:
+runs with the following command. Set a private `JWT_ACCESS_SECRET` in `.env` first:
 
 ```bash
 export JWT_ACCESS_SECRET="$(node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))")"
 docker compose -f infra/docker-compose.yml up -d --build
 ```
+
+The full Docker stack starts a one-shot `seed` service after MongoDB becomes healthy. The schema
+definitions in `apps/api/src/db/models.ts` are applied by `connectMongo()`, which creates the
+collections and synchronizes indexes before sample data is inserted. The API and worker wait until
+seeding finishes successfully. Inspect the result with `docker compose -f infra/docker-compose.yml logs seed`.
+The seed command is safe to rerun against the named data volume and does not clear existing records.
 
 The API refuses to start in production mode with a placeholder secret or without
 `COOKIE_SECURE=true`.
@@ -191,8 +197,7 @@ The API refuses to start in production mode with a placeholder secret or without
 ### Running locally without Docker images
 
 ```bash
-docker compose -f infra/docker-compose.yml up -d mongo redis
-pnpm seed                                    # demo tenant, graph, fleet, 100 orders
+docker compose -f infra/docker-compose.yml up -d mongo redis seed
 pnpm --filter @optiflow/api dev              # API on http://localhost:4000
 pnpm --filter @optiflow/worker dev           # plan/benchmark/simulation jobs, events, expiry
 pnpm --filter @optiflow/web dev              # web on http://localhost:5173
@@ -204,18 +209,19 @@ with no Redis and no worker, start the API with `DISABLE_REDIS=true`; jobs then 
 
 ### Demo walkthrough (PRD §12)
 
-`pnpm seed` creates organization **demo**:
+`pnpm seed` creates organization **OptiFlow** (sign-in name `optiflow`):
 
-- 3 warehouses;
-- 20 vehicles, each with a driver;
-- 5 SKUs;
-- a synthetic road graph of about 2,000 nodes, including a small disconnected island;
-- 100 orders on 15 Dec 2026, with stock reserved.
+- 3 warehouses and 5 SKUs;
+- 20 vehicles and 20 drivers, plus 4 staff accounts;
+- a synthetic road graph with 2,029 nodes and 11,558 edges, including a small disconnected island;
+- 100 orders on 15 Dec 2026. The sample reserves 97; 3 remain pending because no warehouse is
+  eligible for those destinations.
 
-Every demo user has the password `optiflow-demo-password`, or whatever `DEMO_PASSWORD` is set
+Every sample user has the password `optiflow-interview-password`, or whatever `DEMO_PASSWORD` is set
 to.
 
-1. Sign in as `dispatcher@demo.optiflow.test`.
+1. Sign in with organization `optiflow`, email `dispatcher@optiflow.test`, and password
+   `optiflow-interview-password`.
    - The overview shows open orders, stock and exceptions.
 2. **Planning → Generate plan.**
    - Choose 2026-12-15, then open the plan.
@@ -228,7 +234,7 @@ to.
 4. **Dispatch board → Simulate.**
    - The trip runs: positions move along the route and stops complete.
    - The overview updates live.
-5. Sign in as a driver, for example `driver01@demo.optiflow.test`, to see only that driver's trip.
+5. Sign in as a driver, for example `driver01@optiflow.test`, to see only that driver's trip.
 6. To show stale-plan rejection:
    1. Generate another plan.
    2. As an admin, close a road with `POST /graphs/edges/status`, or adjust an order or

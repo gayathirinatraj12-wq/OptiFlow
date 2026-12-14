@@ -1,7 +1,7 @@
 # Local stack (PRD §11): web, API, worker, Redis and a single-node MongoDB replica set.
 # Replica set mode is required for multi-document transactions (reservations, approval, dispatch).
 #
-#   docker compose -f infra/docker-compose.yml up -d mongo redis   # services for tests / local dev
+#   docker compose -f infra/docker-compose.yml up -d mongo redis seed # database and sample data
 #   docker compose -f infra/docker-compose.yml up -d --build        # full stack
 name: optiflow
 
@@ -70,7 +70,24 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      seed:
+        condition: service_completed_successfully
     restart: unless-stopped
+
+  # Creates the collections/indexes through Mongoose, then inserts the sample dataset.
+  # It is safe to rerun against the persistent volume; it does not reset existing data.
+  seed:
+    build:
+      context: ..
+      dockerfile: infra/docker/seed.Dockerfile
+    environment:
+      <<: *app-env
+      NODE_ENV: development
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-optiflow-interview-password}
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: "no"
 
   worker:
     build:
@@ -85,6 +102,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      seed:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   web:
