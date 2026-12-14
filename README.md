@@ -12,6 +12,7 @@ OptiFlow is an algorithm-driven logistics platform designed to transform custome
 
 - [Objectives](#objectives)
 - [Core Features](#core-features)
+- [Application Screenshots](#application-screenshots)
 - [Algorithm Engine](#algorithm-engine)
 - [System Architecture](#system-architecture)
 - [Technology Stack](#technology-stack)
@@ -61,6 +62,74 @@ Admin, dispatcher, warehouse operator, driver and analyst, each with server-enfo
 5. Compare baseline and optimized plans, including unserved orders and constraint violations.
 6. Approve a candidate after server-side revalidation and dispatch assigned trips.
 7. Record delivery progress and outcomes; replan unfinished stops when supported.
+
+## Application Screenshots
+
+These screenshots show the demo application. The sections follow the left sidebar menu.
+
+### Overview
+
+The overview summarizes open and delivered orders, on-time delivery, fleet utilization, order stages, and the recommended delivery workflow.
+
+![OptiFlow overview dashboard](docs/screenshots/overview.png)
+
+The lower overview panels show stock availability by warehouse, delivery performance, and items that need attention.
+
+![Warehouse availability and delivery performance](docs/screenshots/overview-warehouse-availability.png)
+
+### Orders
+
+Filter incoming orders by status or external reference, review delivery details, and open the import flow for new orders.
+
+![OptiFlow orders list](docs/screenshots/orders.png)
+
+### Inventory
+
+Filter stock by warehouse or SKU and compare on-hand, reserved, and available quantities. Warehouse rows also show the road-graph node and operating hours.
+
+![OptiFlow warehouse inventory](docs/screenshots/inventory.png)
+
+### Fleet
+
+Review vehicle status, depot, assigned driver, capacity, equipment, shift, and operating cost. Available vehicles can be sent to maintenance.
+
+![OptiFlow fleet](docs/screenshots/fleet.png)
+
+### Road graph
+
+Inspect the imported road-network version and its node and edge counts, import a graph file, and find routes between node IDs that exist in that network. The seeded network is synthetic; it does not provide city-name search or live traffic.
+
+![OptiFlow road graph](docs/screenshots/road-graph.png)
+
+### Planning
+
+Choose a delivery day and optimization settings, generate a candidate plan, then review recent plans and their status before approval.
+
+![OptiFlow planning](docs/screenshots/planning.png)
+
+### Dispatch
+
+Follow dispatched plans and trips on the map or in a table. Trip simulation records delivery progress and outcomes.
+
+![OptiFlow dispatch board](docs/screenshots/dispatch.png)
+
+### Benchmark lab
+
+Run algorithm comparisons with a selected problem size, seed, trial count, warm-up, and timeout, then compare timing, memory, and objective results.
+
+![OptiFlow benchmark laboratory](docs/screenshots/benchmark-lab.png)
+
+### Audit
+
+Review the chronological workspace event log, including event type, affected entity, actor, and available details.
+
+![OptiFlow audit log](docs/screenshots/audit.png)
+
+### Settings
+
+Manage workspace accounts and review each user's email, role, and active status. Administrators can deactivate accounts from this page.
+
+![OptiFlow user settings](docs/screenshots/settings.png)
 
 ## Algorithm Engine
 
