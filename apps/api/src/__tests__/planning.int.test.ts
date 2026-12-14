@@ -216,11 +216,14 @@ describe('realtime events (PRD §10)', () => {
     const staff = connect(url, { auth: { token: h.adminToken }, transports: ['websocket'] });
     const driver = connect(url, { auth: { token: s.vehicles[0]!.driverToken }, transports: ['websocket'] });
     const anon = connect(url, { transports: ['websocket'] });
+    // Register before awaiting authenticated connections: DB authorization makes those
+    // handshakes asynchronous, while anonymous rejection may arrive immediately.
+    const anonRejected = new Promise<Error>((r) => anon.on('connect_error', r));
     await Promise.all([
       new Promise<void>((r) => staff.on('connect', () => r())),
       new Promise<void>((r) => driver.on('connect', () => r())),
     ]);
-    const anonError = await new Promise<Error>((r) => anon.on('connect_error', r));
+    const anonError = await anonRejected;
     expect(anonError.message).toBe('unauthenticated');
     const driverSaw: string[] = [];
     driver.onAny((event) => driverSaw.push(event));

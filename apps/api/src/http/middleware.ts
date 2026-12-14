@@ -7,12 +7,12 @@ import {
 } from '@optiflow/contracts';
 import { GraphValidationError } from '@optiflow/algorithms';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
-import jwt from 'jsonwebtoken';
 import type { Logger } from 'pino';
 import { ZodError, type ZodTypeAny, type z } from 'zod';
 import { IdempotencyKey } from '../db/models.js';
 import { AppError, forbidden } from '../errors.js';
 import { authOf } from './context.js';
+import { authorizeAccess } from './access.js';
 
 const REQUEST_ID_RE = /^[A-Za-z0-9._-]{8,100}$/;
 /** An IN_PROGRESS idempotency key older than this is treated as abandoned (holder crashed). */
@@ -27,20 +27,12 @@ export const requestId: RequestHandler = (req, res, next) => {
 
 /** Verifies the bearer access token (HS256 only) and attaches the auth context. */
 export function authenticate(secret: string): RequestHandler {
-  return (req, _res, next) => {
+  return async (req, _res, next) => {
     const header = req.header('authorization');
     if (!header?.startsWith('Bearer ')) {
       throw new AppError(ErrorCode.UNAUTHENTICATED, 'Missing bearer token');
     }
-    try {
-      const claims = jwt.verify(header.slice(7), secret, { algorithms: ['HS256'] }) as jwt.JwtPayload;
-      if (typeof claims.sub !== 'string' || typeof claims.tid !== 'string' || typeof claims.role !== 'string') {
-        throw new Error('malformed claims');
-      }
-      req.auth = { userId: claims.sub, tenantId: claims.tid, role: claims.role as Role };
-    } catch {
-      throw new AppError(ErrorCode.UNAUTHENTICATED, 'Invalid or expired token');
-    }
+    req.auth = await authorizeAccess(header.slice(7), secret);
     next();
   };
 }

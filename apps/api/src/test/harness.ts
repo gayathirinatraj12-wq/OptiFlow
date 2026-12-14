@@ -55,7 +55,7 @@ export async function createHarness(
   const services = createServices(config);
   const queue = new InlineJobQueue(createLogger('silent'));
   queue.bind({
-    plan: (id) => services.planning.runPlanJob(id, inlineSolver),
+    plan: (id) => services.planning.runPlanJob(id, inlineSolver, { maxAttempts: 1 }),
     benchmark: (id) => services.benchmarks.runJob(id, inlineBenchmarkExecutor),
     simulation: (job) => services.trips.simulateTrip(job.tenantId, job.tripId, 0),
   });

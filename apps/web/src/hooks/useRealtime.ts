@@ -23,7 +23,10 @@ export function useRealtime() {
       transports: ['websocket'],
     });
     socket.on('disconnect', (reason) => {
-      if (reason === 'io server disconnect') void client.refresh().then(() => socket.connect());
+      if (reason === 'io server disconnect')
+        void client.refresh().then((ok) => {
+          if (ok && client.current) socket.connect();
+        });
     });
     socket.on('connect', () => {
       setConnected(true);
@@ -48,4 +51,5 @@ export function useRealtime() {
   return connected;
 }
 
-const key0 = (event: string) => (event.startsWith('plan') ? 'plan' : event.startsWith('trip') ? 'trip' : 'inventory');
+const key0 = (event: string) =>
+  event.startsWith('plan') ? 'plan' : event.startsWith('trip') ? 'trip' : 'inventory';

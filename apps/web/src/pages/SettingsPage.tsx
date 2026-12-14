@@ -9,7 +9,10 @@ import { Empty, ErrorState, QueryState } from '../components/states';
 export default function SettingsPage() {
   const { client, user: me } = useAuth();
   const qc = useQueryClient();
-  const users = useQuery({ queryKey: ['users'], queryFn: () => client.get<Page<UserRecord>>('/users?limit=100') });
+  const users = useQuery({
+    queryKey: ['users'],
+    queryFn: () => client.get<Page<UserRecord>>('/users?limit=100'),
+  });
   const [form, setForm] = useState({ name: '', email: '', role: 'DISPATCHER', password: '' });
   const create = useMutation({
     mutationFn: () => client.post('/users', form),
@@ -19,7 +22,8 @@ export default function SettingsPage() {
     },
   });
   const toggle = useMutation({
-    mutationFn: (u: UserRecord) => client.patch(`/users/${u.id}`, { version: u.version, active: !u.active }),
+    mutationFn: (u: UserRecord) =>
+      client.patch(`/users/${u.id}`, { version: u.version, active: !u.active }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['users'] }),
   });
   const submit = (e: FormEvent) => {
@@ -30,7 +34,12 @@ export default function SettingsPage() {
   return (
     <>
       <h1>Users</h1>
-      <QueryState query={users} isEmpty={(d) => d.items.length === 0} empty={<Empty title="No users." />}>
+      <p className="page-description">Manage workspace accounts, roles, and access</p>
+      <QueryState
+        query={users}
+        isEmpty={(d) => d.items.length === 0}
+        empty={<Empty title="No users." />}
+      >
         {(d) => (
           <table className="table">
             <thead>
@@ -67,11 +76,20 @@ export default function SettingsPage() {
       <form className="form card" onSubmit={submit}>
         <label>
           Name
-          <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          <input
+            required
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+          />
         </label>
         <label>
           Email
-          <input type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+          <input
+            type="email"
+            required
+            value={form.email}
+            onChange={(e) => setForm({ ...form, email: e.target.value })}
+          />
         </label>
         <label>
           Role
@@ -83,7 +101,14 @@ export default function SettingsPage() {
         </label>
         <label>
           Initial password (12+ characters)
-          <input type="password" minLength={12} required value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} autoComplete="new-password" />
+          <input
+            type="password"
+            minLength={12}
+            required
+            value={form.password}
+            onChange={(e) => setForm({ ...form, password: e.target.value })}
+            autoComplete="new-password"
+          />
         </label>
         <button className="primary" type="submit" disabled={create.isPending}>
           Create user

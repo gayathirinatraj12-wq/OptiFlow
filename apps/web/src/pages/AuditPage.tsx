@@ -9,13 +9,19 @@ export default function AuditPage() {
   const query = useInfiniteQuery({
     queryKey: ['audit'],
     initialPageParam: '',
-    queryFn: ({ pageParam }) => client.get<Page<AuditEntry>>(`/audit?limit=50${pageParam ? `&cursor=${pageParam}` : ''}`),
+    queryFn: ({ pageParam }) =>
+      client.get<Page<AuditEntry>>(`/audit?limit=50${pageParam ? `&cursor=${pageParam}` : ''}`),
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
   return (
     <>
       <h1>Audit log</h1>
-      <QueryState query={query} isEmpty={(d) => d.pages[0]!.items.length === 0} empty={<Empty title="No audit events yet." />}>
+      <p className="page-description">Recorded changes and actions in this workspace</p>
+      <QueryState
+        query={query}
+        isEmpty={(d) => d.pages[0]!.items.length === 0}
+        empty={<Empty title="No audit events yet." />}
+      >
         {(d) => (
           <>
             <table className="table">

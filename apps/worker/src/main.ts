@@ -28,10 +28,18 @@ async function main() {
   const concurrency = Number(process.env.WORKER_CONCURRENCY ?? 2);
 
   const workers = [
-    new Worker<{ planId: string }>(QUEUES.plan, (job) => services.planning.runPlanJob(job.data.planId, threadSolver), {
-      connection,
-      concurrency,
-    }),
+    new Worker<{ planId: string }>(
+      QUEUES.plan,
+      (job) =>
+        services.planning.runPlanJob(job.data.planId, threadSolver, {
+          number: job.attemptsMade + 1,
+          maxAttempts: job.opts.attempts ?? 1,
+        }),
+      {
+        connection,
+        concurrency,
+      },
+    ),
     new Worker<{ runId: string }>(
       QUEUES.benchmark,
       (job) => services.benchmarks.runJob(job.data.runId, threadBenchmarkExecutor),

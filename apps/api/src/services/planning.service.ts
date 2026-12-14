@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   ALGORITHM_VERSION,
   DEFAULT_WEIGHTS,
@@ -34,6 +35,7 @@ export interface SnapshotRefs {
   orders: { id: string; version: number; reservationId: string | null }[];
   reservations: { id: string; version: number }[];
   vehicles: { id: string; version: number }[];
+  warehouses?: { id: string; version: number }[];
 }
 
 export interface PlanSnapshot {
@@ -44,7 +46,7 @@ export interface PlanSnapshot {
 }
 
 export interface StaleReason {
-  entity: 'graph' | 'order' | 'reservation' | 'vehicle';
+  entity: 'graph' | 'order' | 'reservation' | 'vehicle' | 'warehouse';
   id: string;
   reason: string;
 }
@@ -174,6 +176,7 @@ export class PlanningService {
       })),
       reservations: reservations.map((r) => ({ id: String(r._id), version: r.version })),
       vehicles: vehicles.map((v) => ({ id: String(v._id), version: v.version })),
+      warehouses: warehouses.map((w) => ({ id: String(w._id), version: w.version })),
     };
     const plan = await Plan.create({
       tenantId,
@@ -193,29 +196,79 @@ export class PlanningService {
     return { id: String(plan._id), status: plan.status };
   }
 
-  private async setProgress(planId: Types.ObjectId, tenantId: string, stage: string, percent: number, version: number) {
-    await Plan.updateOne({ _id: planId }, { progress: { stage, percent } });
+  private async setProgress(
+    planId: Types.ObjectId,
+    tenantId: string,
+    stage: string,
+    percent: number,
+    version: number,
+    jobToken: string,
+  ) {
+    const updated = await Plan.updateOne(
+      { _id: planId, status: 'RUNNING', jobToken },
+      { progress: { stage, percent } },
+    );
+    if (!updated.matchedCount) throw new Error('Plan execution was cancelled or replaced');
     await enqueueEvent(null, tenantId, 'plan.progress', planId, version, { stage, percent });
   }
 
   /** Worker entry point: runs baseline + optimized planning and stores the candidate. */
-  async runPlanJob(planId: string, solver: PlanSolver): Promise<void> {
+  async runPlanJob(
+    planId: string,
+    solver: PlanSolver,
+    attempt: { maxAttempts?: number; number?: number } = {},
+  ): Promise<void> {
     const _id = requireObjectId(planId, 'plan id');
-    const plan = await Plan.findOneAndUpdate(
-      { _id, status: { $in: ['QUEUED', 'RUNNING'] } },
-      { $set: { status: 'RUNNING' }, $inc: { version: 1 } },
-      { new: true },
-    ).lean();
+    const jobToken = randomUUID();
+    const leaseMs = this.config.PLAN_DEADLINE_MS * 2 + 30_000;
+    const claim = () =>
+      Plan.findOneAndUpdate(
+        {
+          _id,
+          $or: [
+            { status: 'QUEUED' },
+            { status: 'RUNNING', jobLeaseUntil: { $lte: new Date() } },
+            { status: 'RUNNING', jobLeaseUntil: null },
+          ],
+        },
+        {
+          $set: { status: 'RUNNING', jobToken, jobLeaseUntil: new Date(Date.now() + leaseMs) },
+          $inc: { version: 1, jobAttempts: 1 },
+        },
+        { new: true },
+      ).lean();
+    let plan = await claim();
+    while (!plan) {
+      const current = await Plan.findById(_id, { status: 1 }).lean();
+      if (!current || current.status !== 'RUNNING') return;
+      // A duplicate waits for the owner; an abandoned lease can be reclaimed after a crash.
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      plan = await claim();
+    }
     if (!plan) return; // cancelled, or already finished by a previous attempt
     const tenantId = String(plan.tenantId);
     const actor = systemActor(tenantId);
+    let renewing = false;
+    const heartbeat = setInterval(() => {
+      if (renewing) return;
+      renewing = true;
+      void Plan.updateOne(
+        { _id, status: 'RUNNING', jobToken },
+        { jobLeaseUntil: new Date(Date.now() + leaseMs) },
+      )
+        .catch(() => undefined)
+        .finally(() => {
+          renewing = false;
+        });
+    }, 10_000);
+    heartbeat.unref();
     try {
-      await this.setProgress(_id, tenantId, 'loading', 10, plan.version);
+      await this.setProgress(_id, tenantId, 'loading', 10, plan.version, jobToken);
       const refs = plan.snapshotRefs as SnapshotRefs;
       const snapshot = plan.snapshot as PlanSnapshot;
       const request = plan.request as CreatePlanRequest;
       const graph = await this.graphs.load(tenantId, refs.graphId);
-      await this.setProgress(_id, tenantId, 'optimizing', 30, plan.version);
+      await this.setProgress(_id, tenantId, 'optimizing', 30, plan.version, jobToken);
       const out = await solver({
         nodes: graph.nodes,
         edges: graph.edges,
@@ -230,10 +283,12 @@ export class PlanningService {
       const ok = optimized.solution !== null;
       const status: PlanStatus = ok ? 'CANDIDATE' : 'FAILED';
       const updated = await Plan.findOneAndUpdate(
-        { _id, status: 'RUNNING' },
+        { _id, status: 'RUNNING', jobToken, jobLeaseUntil: { $gt: new Date() } },
         {
           $set: {
             status,
+            jobToken: null,
+            jobLeaseUntil: null,
             algorithm: optimized.solution?.algorithm ?? null,
             algorithmVersion: optimized.solution?.algorithmVersion ?? ALGORITHM_VERSION,
             candidate: optimized.solution,
@@ -249,7 +304,9 @@ export class PlanningService {
               checkedAt: new Date(),
               validator: 'independent-v1',
             },
-            error: ok ? null : optimized.violations[0]?.message ?? optimized.warnings[0] ?? optimized.status,
+            error: ok
+              ? null
+              : (optimized.violations[0]?.message ?? optimized.warnings[0] ?? optimized.status),
             progress: { stage: ok ? 'done' : 'failed', percent: 100 },
           },
           $inc: { version: 1 },
@@ -267,13 +324,36 @@ export class PlanningService {
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
+      const finalAttempt = (attempt.number ?? plan.jobAttempts) >= (attempt.maxAttempts ?? 3);
       const failed = await Plan.findOneAndUpdate(
-        { _id, status: 'RUNNING' },
-        { $set: { status: 'FAILED', error: message, progress: { stage: 'failed', percent: 100 } }, $inc: { version: 1 } },
+        { _id, status: 'RUNNING', jobToken },
+        {
+          $set: {
+            status: finalAttempt ? 'FAILED' : 'QUEUED',
+            error: message,
+            jobToken: null,
+            jobLeaseUntil: null,
+            progress: {
+              stage: finalAttempt ? 'failed' : 'retrying',
+              percent: finalAttempt ? 100 : 0,
+            },
+          },
+          $inc: { version: 1 },
+        },
         { new: true },
       ).lean();
-      if (failed) await enqueueEvent(null, tenantId, 'plan.failed', _id, failed.version, { error: message });
+      if (failed)
+        await enqueueEvent(
+          null,
+          tenantId,
+          finalAttempt ? 'plan.failed' : 'plan.progress',
+          _id,
+          failed.version,
+          finalAttempt ? { error: message } : { stage: 'retrying', percent: 0 },
+        );
       throw err;
+    } finally {
+      clearInterval(heartbeat);
     }
   }
 
@@ -300,6 +380,32 @@ export class PlanningService {
     }
     const servedIds = new Set(solution.routes.flatMap((r) => r.stops.map((s) => s.orderId)));
     const usedVehicles = new Set(solution.routes.map((r) => r.vehicleId));
+    const usedDepots = new Set(solution.routes.map((r) => r.depotId));
+    const warehouseRefs = new Map((refs.warehouses ?? []).map((w) => [w.id, w.version]));
+    for (const id of usedDepots) {
+      const version = warehouseRefs.get(id);
+      if (version === undefined) {
+        reasons.push({
+          entity: 'warehouse',
+          id,
+          reason: 'Snapshot lacks warehouse versions; generate a new plan',
+        });
+        continue;
+      }
+      // A real write locks the depot against concurrent edits until approval commits.
+      // Version alone is unchanged so independent candidates remain comparable.
+      const locked = await Warehouse.updateOne(
+        { _id: oid(id), tenantId, version },
+        { $inc: { planningFence: 1 } },
+        { session },
+      );
+      if (locked.matchedCount !== 1)
+        reasons.push({
+          entity: 'warehouse',
+          id,
+          reason: 'Warehouse changed or was removed since planning',
+        });
+    }
     const orderRefs = refs.orders.filter((o) => servedIds.has(o.id));
     const orders = await Order.find({ _id: { $in: orderRefs.map((o) => oid(o.id)) }, tenantId }).session(session).lean();
     const orderById = new Map(orders.map((o) => [String(o._id), o]));

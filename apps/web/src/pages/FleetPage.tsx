@@ -9,8 +9,14 @@ import { Empty, ErrorState, QueryState } from '../components/states';
 export default function FleetPage() {
   const { client, hasRole } = useAuth();
   const qc = useQueryClient();
-  const vehicles = useQuery({ queryKey: ['vehicles'], queryFn: () => client.get<Page<Vehicle>>('/vehicles?limit=100') });
-  const warehouses = useQuery({ queryKey: ['warehouses'], queryFn: () => client.get<Page<Warehouse>>('/warehouses?limit=100') });
+  const vehicles = useQuery({
+    queryKey: ['vehicles'],
+    queryFn: () => client.get<Page<Vehicle>>('/vehicles?limit=100'),
+  });
+  const warehouses = useQuery({
+    queryKey: ['warehouses'],
+    queryFn: () => client.get<Page<Warehouse>>('/warehouses?limit=100'),
+  });
   const users = useQuery({
     queryKey: ['users'],
     queryFn: () => client.get<Page<UserRecord>>('/users?limit=100'),
@@ -28,7 +34,14 @@ export default function FleetPage() {
   return (
     <>
       <h1>Fleet</h1>
-      <QueryState query={vehicles} isEmpty={(d) => d.items.length === 0} empty={<Empty title="No vehicles yet." />}>
+      <p className="page-description">
+        Vehicle availability, driver assignments, and capacity for delivery planning
+      </p>
+      <QueryState
+        query={vehicles}
+        isEmpty={(d) => d.items.length === 0}
+        empty={<Empty title="No vehicles yet." />}
+      >
         {(d) => (
           <table className="table">
             <thead>
@@ -64,11 +77,25 @@ export default function FleetPage() {
                   {canManage ? (
                     <td>
                       {v.status === 'AVAILABLE' ? (
-                        <button type="button" onClick={() => setStatus.mutate({ id: v.id, version: v.version, status: 'MAINTENANCE' })}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setStatus.mutate({
+                              id: v.id,
+                              version: v.version,
+                              status: 'MAINTENANCE',
+                            })
+                          }
+                        >
                           Send to maintenance
                         </button>
                       ) : v.status === 'MAINTENANCE' ? (
-                        <button type="button" onClick={() => setStatus.mutate({ id: v.id, version: v.version, status: 'AVAILABLE' })}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setStatus.mutate({ id: v.id, version: v.version, status: 'AVAILABLE' })
+                          }
+                        >
                           Return to service
                         </button>
                       ) : null}

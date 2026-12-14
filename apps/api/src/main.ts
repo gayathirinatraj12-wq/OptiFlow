@@ -38,7 +38,9 @@ async function main() {
     await sub.subscribe(EVENTS_CHANNEL);
     sub.on('message', (_channel, message) => {
       try {
-        emit(JSON.parse(message) as EventEnvelope);
+        void emit(JSON.parse(message) as EventEnvelope).catch((err) =>
+          logger.error({ err }, 'socket delivery failed'),
+        );
       } catch (err) {
         logger.warn({ err }, 'dropping malformed event');
       }
@@ -48,14 +50,25 @@ async function main() {
     // Single-process mode (no Redis): run jobs, relay and expiry in-process.
     const inline = new InlineJobQueue(logger);
     inline.bind({
-      plan: (id) => services.planning.runPlanJob(id, inlineSolver),
+      plan: (id) => services.planning.runPlanJob(id, inlineSolver, { maxAttempts: 1 }),
       benchmark: (id) => services.benchmarks.runJob(id, inlineBenchmarkExecutor),
       simulation: (job) => services.trips.simulateTrip(job.tenantId, job.tripId, job.stepDelayMs),
     });
     queue = inline;
-    timers.push(setInterval(() => void relayOutbox(emit).catch((err) => logger.error({ err }, 'relay failed')), 500));
     timers.push(
-      setInterval(() => void services.inventory.releaseExpired().catch((err) => logger.error({ err }, 'expiry failed')), 30_000),
+      setInterval(
+        () => void relayOutbox(emit).catch((err) => logger.error({ err }, 'relay failed')),
+        500,
+      ),
+    );
+    timers.push(
+      setInterval(
+        () =>
+          void services.inventory
+            .releaseExpired()
+            .catch((err) => logger.error({ err }, 'expiry failed')),
+        30_000,
+      ),
     );
     logger.warn('DISABLE_REDIS=true: running jobs in-process (single instance only)');
   }

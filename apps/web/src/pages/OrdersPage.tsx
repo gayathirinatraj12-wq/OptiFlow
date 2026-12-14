@@ -1,18 +1,26 @@
 import { OrderStatus } from '@optiflow/contracts';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import type { Order, Page } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { kg, time } from '../components/format';
 import { StatusBadge } from '../components/StatusBadge';
 import { Empty, QueryState } from '../components/states';
+import { Icon } from '../components/Icon';
 
 /** Order list with indexed filters (status, exact reference) and cursor pagination. */
 export default function OrdersPage() {
   const { client, hasRole } = useAuth();
-  const [status, setStatus] = useState('');
-  const [ref, setRef] = useState('');
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const status = params.get('status') ?? '';
+  const ref = params.get('ref') ?? '';
+  const filter = (name: string, value: string) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set(name, value);
+    else next.delete(name);
+    setParams(next, { replace: true });
+  };
   const query = useInfiniteQuery({
     queryKey: ['orders', status, ref],
     initialPageParam: '',
@@ -29,10 +37,20 @@ export default function OrdersPage() {
   return (
     <>
       <div className="row">
-        <h1>Orders</h1>
+        <div>
+          <h1>Orders</h1>
+          <p className="page-description">
+            From incoming request to delivered parcel. Find an order to see its next step.
+          </p>
+        </div>
         <span className="spacer" />
         {hasRole('ADMIN', 'DISPATCHER') ? (
-          <Link className="button" to="/orders/import">
+          <Link
+            className="button primary"
+            to="/orders/import"
+            state={{ returnTo: location.pathname + location.search }}
+          >
+            <Icon name="orders" size={17} />
             Import orders
           </Link>
         ) : null}
@@ -40,7 +58,7 @@ export default function OrdersPage() {
       <div className="form-inline card">
         <label>
           Status
-          <select value={status} onChange={(e) => setStatus(e.target.value)}>
+          <select value={status} onChange={(e) => filter('status', e.target.value)}>
             <option value="">All</option>
             {Object.values(OrderStatus).map((s) => (
               <option key={s}>{s}</option>
@@ -49,8 +67,23 @@ export default function OrdersPage() {
         </label>
         <label>
           External reference
-          <input value={ref} onChange={(e) => setRef(e.target.value.trim())} placeholder="Exact match" maxLength={64} />
+          <input
+            value={ref}
+            onChange={(e) => filter('ref', e.target.value.trim())}
+            placeholder="Search exact reference"
+            maxLength={64}
+          />
         </label>
+        {status || ref ? (
+          <button type="button" onClick={() => setParams({})}>
+            Clear filters
+          </button>
+        ) : null}
+        <span className="spacer" />
+        <span className="filter-hint">
+          <Icon name="search" size={16} />
+          Select a reference to view the order
+        </span>
       </div>
       <QueryState
         query={query}
@@ -75,14 +108,23 @@ export default function OrdersPage() {
                   p.items.map((o) => (
                     <tr key={o.id}>
                       <td>
-                        <Link to={`/orders/${o.id}`}>{o.externalRef}</Link>
+                        <Link
+                          to={`/orders/${o.id}`}
+                          state={{ returnTo: location.pathname + location.search }}
+                        >
+                          {o.externalRef}
+                          <span className="row-arrow" aria-hidden="true">
+                            ↗
+                          </span>
+                        </Link>
                       </td>
                       <td>
                         <StatusBadge status={o.status} />
                       </td>
                       <td className="num">{o.priority}</td>
                       <td>
-                        {time(o.window.earliest)}–{time(o.window.latest)} {o.window.hard ? '' : '(soft)'}
+                        {time(o.window.earliest)}–{time(o.window.latest)}{' '}
+                        {o.window.hard ? '' : '(soft)'}
                       </td>
                       <td className="num">{kg(o.weightG)}</td>
                       <td>{o.destination.nodeId}</td>
@@ -92,7 +134,11 @@ export default function OrdersPage() {
               </tbody>
             </table>
             {query.hasNextPage ? (
-              <button type="button" onClick={() => void query.fetchNextPage()} disabled={query.isFetchingNextPage}>
+              <button
+                type="button"
+                onClick={() => void query.fetchNextPage()}
+                disabled={query.isFetchingNextPage}
+              >
                 {query.isFetchingNextPage ? 'Loading…' : 'Load more'}
               </button>
             ) : null}

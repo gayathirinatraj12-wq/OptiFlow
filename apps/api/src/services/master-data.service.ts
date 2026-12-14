@@ -4,8 +4,14 @@ import type {
   VehicleInput,
   WarehouseInput,
 } from '@optiflow/contracts';
-import { ErrorCode, vehicleTransitions, assertTransition, type VehicleStatus } from '@optiflow/contracts';
-import type { Model } from 'mongoose';
+import {
+  ErrorCode,
+  vehicleTransitions,
+  assertTransition,
+  type VehicleStatus,
+} from '@optiflow/contracts';
+import type { ClientSession, Model } from 'mongoose';
+import { inTransaction } from '../db/connection.js';
 import { Product, Trip, User, Vehicle, Warehouse } from '../db/models.js';
 import { AppError, notFound, staleVersion } from '../errors.js';
 import type { Actor } from '../http/context.js';
@@ -19,6 +25,7 @@ async function updateVersioned(
   entity: string,
   id: string,
   patch: Record<string, unknown> & Versioned,
+  session: ClientSession | null = null,
 ) {
   const { version, ...fields } = patch;
   const _id = requireObjectId(id);
@@ -26,14 +33,18 @@ async function updateVersioned(
     .findOneAndUpdate(
       { _id, tenantId: oid(actor.tenantId), version } as never,
       { $set: fields, $inc: { version: 1 } } as never,
-      { new: true },
+      { new: true, session },
     )
     .lean();
   if (!updated) {
-    const exists = await model.exists({ _id, tenantId: oid(actor.tenantId) } as never);
+    const exists = await model
+      .exists({ _id, tenantId: oid(actor.tenantId) } as never)
+      .session(session);
     throw exists ? staleVersion(entity) : notFound(entity);
   }
-  await recordAudit(null, actor, `${entity.toLowerCase()}.updated`, entity.toLowerCase(), _id, { fields: Object.keys(fields) });
+  await recordAudit(session, actor, `${entity.toLowerCase()}.updated`, entity.toLowerCase(), _id, {
+    fields: Object.keys(fields),
+  });
   return serialize(updated as { _id: unknown });
 }
 
@@ -108,28 +119,61 @@ export class MasterDataService {
 
   async updateVehicle(actor: Actor, id: string, patch: Partial<VehicleInput> & Versioned) {
     await this.checkVehicleRefs(actor, patch);
-    const touchesAssignment =
-      patch.status !== undefined || patch.depotWarehouseId !== undefined || patch.capacity !== undefined;
-    if (touchesAssignment) {
-      const tenantId = oid(actor.tenantId);
-      const current = await Vehicle.findOne({ _id: requireObjectId(id), tenantId }).lean();
-      if (!current) throw notFound('Vehicle');
-      // ASSIGNED / IN_TRANSIT are owned by plan approval and trips, never set by hand, and a
-      // vehicle with a live trip cannot change depot, capacity or status underneath it.
-      const live = await Trip.exists({ tenantId, vehicleId: current._id, status: { $nin: ['COMPLETED', 'CANCELLED'] } });
-      if (live) throw new AppError(ErrorCode.BUSINESS_RULE, 'Vehicle has an active trip; finish or cancel it first');
-      if (patch.status && current.status !== patch.status) {
-        if (['ASSIGNED', 'IN_TRANSIT'].includes(patch.status) || ['ASSIGNED', 'IN_TRANSIT'].includes(current.status)) {
-          throw new AppError(ErrorCode.BUSINESS_RULE, 'Assignment states are managed by plans and trips');
+    return inTransaction(async (session) => {
+      const touchesAssignment =
+        patch.status !== undefined ||
+        patch.depotWarehouseId !== undefined ||
+        patch.capacity !== undefined ||
+        patch.driverId !== undefined;
+      if (touchesAssignment) {
+        const tenantId = oid(actor.tenantId);
+        const current = await Vehicle.findOne({ _id: requireObjectId(id), tenantId })
+          .session(session)
+          .lean();
+        if (!current) throw notFound('Vehicle');
+        // ASSIGNED / IN_TRANSIT are owned by plan approval and trips, never set by hand, and a
+        // vehicle with a live trip cannot change depot, capacity or status underneath it.
+        const live = await Trip.exists({
+          tenantId,
+          vehicleId: current._id,
+          status: { $nin: ['COMPLETED', 'CANCELLED'] },
+        }).session(session);
+        if (live)
+          throw new AppError(
+            ErrorCode.BUSINESS_RULE,
+            'Vehicle has an active trip; finish or cancel it first',
+          );
+        if (patch.status && current.status !== patch.status) {
+          if (
+            ['ASSIGNED', 'IN_TRANSIT'].includes(patch.status) ||
+            ['ASSIGNED', 'IN_TRANSIT'].includes(current.status)
+          ) {
+            throw new AppError(
+              ErrorCode.BUSINESS_RULE,
+              'Assignment states are managed by plans and trips',
+            );
+          }
+          assertTransition(
+            'vehicle',
+            vehicleTransitions,
+            current.status as VehicleStatus,
+            patch.status,
+          );
         }
-        assertTransition('vehicle', vehicleTransitions, current.status as VehicleStatus, patch.status);
       }
-    }
-    const { depotWarehouseId, driverId, ...rest } = patch;
-    return updateVersioned(Vehicle as never, actor, 'Vehicle', id, {
-      ...rest,
-      ...(depotWarehouseId ? { depotWarehouseId: oid(depotWarehouseId) } : {}),
-      ...(driverId !== undefined ? { driverId: driverId ? oid(driverId) : null } : {}),
+      const { depotWarehouseId, driverId, ...rest } = patch;
+      return updateVersioned(
+        Vehicle as never,
+        actor,
+        'Vehicle',
+        id,
+        {
+          ...rest,
+          ...(depotWarehouseId ? { depotWarehouseId: oid(depotWarehouseId) } : {}),
+          ...(driverId !== undefined ? { driverId: driverId ? oid(driverId) : null } : {}),
+        },
+        session,
+      );
     });
   }
 

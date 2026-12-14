@@ -32,7 +32,8 @@ export default function BenchmarksPage() {
   const runs = useQuery({
     queryKey: ['benchmarks'],
     queryFn: () => client.get<Page<BenchmarkRun>>('/benchmarks?limit=20'),
-    refetchInterval: (q) => (q.state.data?.items.some((r) => ['QUEUED', 'RUNNING'].includes(r.status)) ? 2000 : false),
+    refetchInterval: (q) =>
+      q.state.data?.items.some((r) => ['QUEUED', 'RUNNING'].includes(r.status)) ? 2000 : false,
   });
   const [family, setFamily] = useState<string>(BenchmarkFamily.SHORTEST_PATH);
   const [algorithms, setAlgorithms] = useState<string[]>([...benchmarkAlgorithms['shortest-path']]);
@@ -49,6 +50,7 @@ export default function BenchmarksPage() {
   return (
     <>
       <h1>Benchmark laboratory</h1>
+      <p className="page-description">Compare algorithms using the same problem inputs</p>
       <form className="card" onSubmit={submit}>
         <div className="form-inline">
           <label>
@@ -68,7 +70,12 @@ export default function BenchmarksPage() {
           {(['size', 'seed', 'trials', 'warmup', 'timeoutMs'] as const).map((k) => (
             <label key={k}>
               {k === 'timeoutMs' ? 'Timeout (ms)' : k[0]!.toUpperCase() + k.slice(1)}
-              <input type="number" min={0} value={cfg[k]} onChange={(e) => setCfg({ ...cfg, [k]: Number(e.target.value) })} />
+              <input
+                type="number"
+                min={0}
+                value={cfg[k]}
+                onChange={(e) => setCfg({ ...cfg, [k]: Number(e.target.value) })}
+              />
             </label>
           ))}
         </div>
@@ -80,12 +87,20 @@ export default function BenchmarksPage() {
                 <input
                   type="checkbox"
                   checked={algorithms.includes(a)}
-                  onChange={(e) => setAlgorithms(e.target.checked ? [...algorithms, a] : algorithms.filter((x) => x !== a))}
+                  onChange={(e) =>
+                    setAlgorithms(
+                      e.target.checked ? [...algorithms, a] : algorithms.filter((x) => x !== a),
+                    )
+                  }
                 />
                 {a}
               </label>
             ))}
-            <button className="primary" type="submit" disabled={create.isPending || algorithms.length === 0}>
+            <button
+              className="primary"
+              type="submit"
+              disabled={create.isPending || algorithms.length === 0}
+            >
               Run benchmark
             </button>
           </div>
@@ -93,7 +108,11 @@ export default function BenchmarksPage() {
         {create.error ? <ErrorState error={create.error} /> : null}
       </form>
 
-      <QueryState query={runs} isEmpty={(d) => d.items.length === 0} empty={<Empty title="No benchmark runs yet." />}>
+      <QueryState
+        query={runs}
+        isEmpty={(d) => d.items.length === 0}
+        empty={<Empty title="No benchmark runs yet." />}
+      >
         {(d) =>
           d.items.map((run) => (
             <section key={run.id} className="card">
@@ -132,17 +151,24 @@ export default function BenchmarksPage() {
                           <td className="num">{r.trialsCompleted}</td>
                           <td className="num">{ms(r.runtime?.medianMs)}</td>
                           <td className="num">{ms(r.runtime?.p95Ms)}</td>
-                          <td className="num">{r.peakHeapDeltaBytes == null ? dash : `${(r.peakHeapDeltaBytes / 1024).toFixed(0)} KiB`}</td>
-                          <td className="num">{r.objective == null ? dash : r.objective.toLocaleString()}</td>
+                          <td className="num">
+                            {r.peakHeapDeltaBytes == null
+                              ? dash
+                              : `${(r.peakHeapDeltaBytes / 1024).toFixed(0)} KiB`}
+                          </td>
+                          <td className="num">
+                            {r.objective == null ? dash : r.objective.toLocaleString()}
+                          </td>
                           <td className="muted">{complexity[r.algorithm] ?? dash}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                   <p className="muted">
-                    {run.report.environment.runtime} · {run.report.environment.platform}/{run.report.environment.arch} ·{' '}
-                    {run.report.environment.cpu} ({run.report.environment.cores} cores) · algorithms v{run.report.algorithmVersion} ·
-                    dataset {run.datasetHash}
+                    {run.report.environment.runtime} · {run.report.environment.platform}/
+                    {run.report.environment.arch} · {run.report.environment.cpu} (
+                    {run.report.environment.cores} cores) · algorithms v
+                    {run.report.algorithmVersion} · dataset {run.datasetHash}
                   </p>
                 </>
               ) : null}

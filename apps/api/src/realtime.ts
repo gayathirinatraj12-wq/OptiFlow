@@ -1,9 +1,9 @@
 import type { Server as HttpServer } from 'node:http';
 import { rooms, type EventEnvelope } from '@optiflow/contracts';
-import jwt from 'jsonwebtoken';
 import type { Logger } from 'pino';
-import { Server } from 'socket.io';
+import { Server, type Socket } from 'socket.io';
 import { OutboxEvent } from './db/models.js';
+import { authorizeAccess } from './http/access.js';
 
 /**
  * Socket.IO server (PRD §10). Clients authenticate with their access token in the handshake;
@@ -15,23 +15,15 @@ export function attachRealtime(server: HttpServer, opts: { secret: string; corsO
     path: '/socket.io',
     cors: { origin: opts.corsOrigins, credentials: true },
   });
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     try {
       const token = socket.handshake.auth?.token as string | undefined;
       if (!token) return next(new Error('unauthenticated'));
-      const claims = jwt.verify(token, opts.secret, { algorithms: ['HS256'] }) as jwt.JwtPayload;
-      if (
-        typeof claims.sub !== 'string' ||
-        typeof claims.tid !== 'string' ||
-        typeof claims.role !== 'string' ||
-        typeof claims.exp !== 'number'
-      ) {
-        return next(new Error('unauthenticated'));
-      }
-      socket.data.user = { id: claims.sub, tenantId: claims.tid, role: claims.role };
+      const access = await authorizeAccess(token, opts.secret);
+      socket.data.user = { id: access.userId, tenantId: access.tenantId, role: access.role };
       // Authorisation is re-established on every reconnect: close the socket when the access
       // token expires so a revoked or downgraded user stops receiving events.
-      const ttl = claims.exp * 1000 - Date.now();
+      const ttl = access.expiresAt - Date.now();
       const timer = setTimeout(() => socket.disconnect(true), Math.max(0, ttl));
       timer.unref();
       socket.once('disconnect', () => clearTimeout(timer));
@@ -40,16 +32,45 @@ export function attachRealtime(server: HttpServer, opts: { secret: string; corsO
       next(new Error('unauthenticated'));
     }
   });
+  const valid = async (socket: Socket) => {
+    try {
+      await authorizeAccess(socket.handshake.auth.token as string, opts.secret);
+      return socket.connected;
+    } catch {
+      socket.disconnect(true);
+      return false;
+    }
+  };
+  // Check idle connections too. Every outgoing event is checked separately below,
+  // so this interval does not create a window for receiving unauthorized data.
+  let checking = false;
+  const check = setInterval(() => {
+    if (checking) return;
+    checking = true;
+    void Promise.all([...io.sockets.sockets.values()].map(valid)).finally(() => {
+      checking = false;
+    });
+  }, 1000);
+  check.unref();
+  server.once('close', () => clearInterval(check));
   io.on('connection', (socket) => {
     const u = socket.data.user as { id: string; tenantId: string; role: string };
     void socket.join(u.role === 'DRIVER' ? rooms.user(u.id) : rooms.staff(u.tenantId));
+    socket.use((_packet, next) => {
+      void valid(socket).then((ok) => next(ok ? undefined : new Error('unauthenticated')));
+    });
   });
 
   /** Routes an outbox event to the rooms allowed to see it. */
-  const emit = (event: EventEnvelope) => {
-    io.to(rooms.staff(event.tenantId)).emit(event.type, event);
+  const emit = async (event: EventEnvelope) => {
     const driverId = (event.data as { driverId?: string | null } | undefined)?.driverId;
-    if (event.type === 'trip.updated' && driverId) io.to(rooms.user(driverId)).emit(event.type, event);
+    for (const socket of io.sockets.sockets.values()) {
+      const u = socket.data.user as { id: string; tenantId: string; role: string };
+      if (u.tenantId !== event.tenantId) continue;
+      if (!(await valid(socket))) continue;
+      if (u.role !== 'DRIVER' || (event.type === 'trip.updated' && driverId === u.id))
+        socket.emit(event.type, event);
+    }
   };
   return { io, emit };
 }

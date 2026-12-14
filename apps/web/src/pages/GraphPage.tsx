@@ -7,31 +7,93 @@ import { dateTime, km, minutes, ms } from '../components/format';
 import { RouteMap } from '../components/RouteMap';
 import { Empty, ErrorState, QueryState } from '../components/states';
 import { useGraphNodes } from '../hooks/useGraphNodes';
+import { Link } from 'react-router-dom';
 
 /** Graph import, version history and a shortest-route visualizer (FR-05, FR-06). */
 export default function GraphPage() {
   const { client, hasRole } = useAuth();
   const qc = useQueryClient();
-  const versions = useQuery({ queryKey: ['graphs'], queryFn: () => client.get<GraphSummary[]>('/graphs') });
-  const { coords } = useGraphNodes();
+  const versions = useQuery({
+    queryKey: ['graphs'],
+    queryFn: () => client.get<GraphSummary[]>('/graphs'),
+  });
+  const { graph, coords, isPending: graphPending, error: graphError } = useGraphNodes();
   const [file, setFile] = useState<File | null>(null);
   const importGraph = useMutation({
-    mutationFn: async () => client.post<GraphSummary>('/graphs/import', JSON.parse(await file!.text())),
+    mutationFn: async () =>
+      client.post<GraphSummary>('/graphs/import', JSON.parse(await file!.text())),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['graphs'] }),
   });
   const [q, setQ] = useState({ from: '', to: '', weight: 'time', algorithm: 'dijkstra' });
-  const route = useMutation({ mutationFn: () => client.post<ShortestRouteResponse>('/routes/shortest', q) });
+  const [validation, setValidation] = useState<string | null>(null);
+  const route = useMutation({
+    mutationFn: () =>
+      client.post<ShortestRouteResponse>('/routes/shortest', { ...q, graphId: graph?.id }),
+  });
+  const edit = (patch: Partial<typeof q>) => {
+    setQ({ ...q, ...patch });
+    setValidation(null);
+    route.reset();
+  };
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    if (!graph || !coords.has(q.from) || !coords.has(q.to)) {
+      setValidation(
+        'Choose origin and destination IDs from this road network. City names such as Chennai and Delhi are not nodes in the synthetic demo. Use “Try a sample route” to get started.',
+      );
+      return;
+    }
+    setValidation(null);
     route.mutate();
   };
-  const r = route.data;
-  const path = (r?.nodes ?? []).map((n) => coords.get(n)).filter((p): p is [number, number] => Boolean(p));
+  const r = route.data?.graphVersion === graph?.version ? route.data : undefined;
+  const nodeIds = graph?.nodes.map((node) => node.id) ?? [];
+  const example = graph?.edges.find(
+    (edge) =>
+      !edge.disabled && coords.has(edge.from) && coords.has(edge.to) && edge.from !== edge.to,
+  );
+  const path = (r?.nodes ?? [])
+    .map((n) => coords.get(n))
+    .filter((p): p is [number, number] => Boolean(p));
 
   return (
     <>
       <h1>Road graph</h1>
-      <QueryState query={versions} isEmpty={(d) => d.length === 0} empty={<Empty title="No graph imported yet." />}>
+      <p className="page-description">
+        Explore your imported network and compare the shortest paths between its locations.
+      </p>
+      <div className="notice">
+        <strong>This is an imported road network, not a city search.</strong> The seeded graph is
+        synthetic: enter an existing node ID from the suggestions below. Chennai and Delhi require
+        real-world routing data or a maps provider.
+      </div>
+      <div className="graph-guide">
+        <div>
+          <h3>Your network</h3>
+          <p className="muted">
+            Roads and travel times come from the imported graph. Closures create a new version.
+          </p>
+        </div>
+        <div>
+          <h3>A route between two points</h3>
+          <p className="muted">
+            Dijkstra and A* find paths within that network. Travel times do not include live
+            traffic.
+          </p>
+        </div>
+        <div>
+          <h3>A business delivery plan</h3>
+          <p className="muted">
+            For multiple orders, vehicle capacity and delivery windows, use{' '}
+            <Link to="/planning">Planning</Link> instead.
+          </p>
+        </div>
+      </div>
+      <QueryState
+        query={versions}
+        isEmpty={(d) => d.length === 0}
+        empty={<Empty title="No graph imported yet." />}
+      >
         {(d) => (
           <table className="table">
             <thead>
@@ -63,52 +125,128 @@ export default function GraphPage() {
       {hasRole('ADMIN') ? (
         <div className="card" style={{ marginTop: '1rem' }}>
           <h2>Import a new version</h2>
-          <p className="muted">JSON with nodes [{'{id, lat, lng}'}] and directed edges [{'{from, to, distanceM, travelSec}'}].</p>
+          <p className="muted">
+            JSON with nodes [{'{id, lat, lng}'}] and directed edges [
+            {'{from, to, distanceM, travelSec}'}].
+          </p>
           <div className="row">
-            <input type="file" accept="application/json" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-            <button type="button" className="primary" disabled={!file || importGraph.isPending} onClick={() => importGraph.mutate()}>
+            <input
+              type="file"
+              accept="application/json"
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            />
+            <button
+              type="button"
+              className="primary"
+              disabled={!file || importGraph.isPending}
+              onClick={() => importGraph.mutate()}
+            >
               Import
             </button>
           </div>
           {importGraph.error ? <ErrorState error={importGraph.error} /> : null}
-          {importGraph.data ? <div className="notice" role="status">Imported version {importGraph.data.version}.</div> : null}
+          {importGraph.data ? (
+            <div className="notice" role="status">
+              Imported version {importGraph.data.version}.
+            </div>
+          ) : null}
         </div>
       ) : null}
 
       <h2>Shortest route</h2>
+      <p className="muted">
+        Pick two network locations. Choose travel time for faster routes or distance for shorter
+        routes.
+      </p>
+      {example ? (
+        <button
+          type="button"
+          style={{ marginBottom: '16px' }}
+          disabled={route.isPending}
+          onClick={() => edit({ from: example.from, to: example.to })}
+        >
+          Try a sample route: {example.from} → {example.to}
+        </button>
+      ) : null}
       <form className="form-inline card" onSubmit={submit}>
         <label>
           From node
-          <input required value={q.from} onChange={(e) => setQ({ ...q, from: e.target.value })} />
+          <input
+            required
+            list="network-node-ids"
+            value={q.from}
+            disabled={route.isPending}
+            placeholder={nodeIds[0] ?? 'Load a network first'}
+            onChange={(e) => edit({ from: e.target.value.trim() })}
+            aria-describedby="node-help"
+          />
         </label>
         <label>
           To node
-          <input required value={q.to} onChange={(e) => setQ({ ...q, to: e.target.value })} />
+          <input
+            required
+            list="network-node-ids"
+            value={q.to}
+            disabled={route.isPending}
+            placeholder={nodeIds[1] ?? 'Choose a node'}
+            onChange={(e) => edit({ to: e.target.value.trim() })}
+            aria-describedby="node-help"
+          />
         </label>
         <label>
           Minimise
-          <select value={q.weight} onChange={(e) => setQ({ ...q, weight: e.target.value })}>
+          <select
+            value={q.weight}
+            disabled={route.isPending}
+            onChange={(e) => edit({ weight: e.target.value })}
+          >
             <option value="time">Travel time</option>
             <option value="distance">Distance</option>
           </select>
         </label>
         <label>
           Algorithm
-          <select value={q.algorithm} onChange={(e) => setQ({ ...q, algorithm: e.target.value })}>
+          <select
+            value={q.algorithm}
+            disabled={route.isPending}
+            onChange={(e) => edit({ algorithm: e.target.value })}
+          >
             <option value="dijkstra">Dijkstra</option>
             <option value="astar">A*</option>
           </select>
         </label>
-        <button className="primary" type="submit" disabled={route.isPending}>
-          Find route
+        <button
+          className="primary"
+          type="submit"
+          disabled={route.isPending || !graph || graphPending}
+        >
+          {route.isPending ? 'Finding route…' : 'Find route'}
         </button>
+        <datalist id="network-node-ids">
+          {nodeIds.map((id) => (
+            <option key={id} value={id} />
+          ))}
+        </datalist>
       </form>
+      <p id="node-help" className="muted">
+        {nodeIds.length.toLocaleString()} network nodes available.{' '}
+        {example
+          ? `Example: ${example.from} → ${example.to}.`
+          : 'Import a graph with usable roads to calculate a route.'}
+      </p>
+      {graphError ? <ErrorState error={graphError} /> : null}
+      {validation ? (
+        <div className="notice warn" role="alert">
+          {validation}
+        </div>
+      ) : null}
       {route.error ? <ErrorState error={route.error} /> : null}
       {r ? (
         <>
           {r.status === 'UNREACHABLE' ? (
             <div className="notice warn" role="status">
-              No route: the destination cannot be reached on graph v{r.graphVersion} with the current closures.
+              No route: the destination cannot be reached on graph v{r.graphVersion} with the
+              current closures.
             </div>
           ) : (
             <div className="grid" style={{ marginBottom: '1rem' }}>
@@ -131,7 +269,21 @@ export default function GraphPage() {
             </div>
           )}
           <RouteMap
-            routes={path.length ? [{ id: 'route', label: `${r.algorithm} route`, path, stops: [{ label: q.from, position: path[0]! }, { label: q.to, position: path[path.length - 1]! }] }] : []}
+            routes={
+              path.length
+                ? [
+                    {
+                      id: 'route',
+                      label: `${r.algorithm} route`,
+                      path,
+                      stops: [
+                        { label: q.from, position: path[0]! },
+                        { label: q.to, position: path[path.length - 1]! },
+                      ],
+                    },
+                  ]
+                : []
+            }
           />
         </>
       ) : null}

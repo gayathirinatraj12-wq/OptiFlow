@@ -69,6 +69,7 @@ const warehouseSchema = new Schema(
     location: { type: geoPoint, required: true },
     hours: { type: dayRange, required: true },
     serviceMaxTravelSec: { type: Number, required: true },
+    planningFence: { type: Number, default: 0 },
     handlingCostMinor: { type: Number, default: 0 },
     version: { type: Number, default: 0 },
   },
@@ -217,6 +218,9 @@ graphChunkSchema.index({ graphId: 1, kind: 1, seq: 1 }, { unique: true });
 
 const planSchema = new Schema(
   {
+    jobToken: { type: String, default: null },
+    jobLeaseUntil: { type: Date, default: null },
+    jobAttempts: { type: Number, default: 0 },
     tenantId: { type: ObjectId, required: true },
     status: { type: String, enum: enumOf(PlanStatus), required: true },
     request: { type: Schema.Types.Mixed, required: true },
@@ -368,8 +372,10 @@ const idempotencyKeySchema = new Schema(
 idempotencyKeySchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 function model<S extends Schema>(name: string, schema: S, collection: string) {
-  return (mongoose.models[name] as Model<InferSchemaType<S>> | undefined) ??
-    mongoose.model<InferSchemaType<S>>(name, schema as never, collection);
+  return (
+    (mongoose.models[name] as Model<InferSchemaType<S>> | undefined) ??
+    mongoose.model<InferSchemaType<S>>(name, schema as never, collection)
+  );
 }
 
 export const Tenant = model('Tenant', tenantSchema, 'tenants');

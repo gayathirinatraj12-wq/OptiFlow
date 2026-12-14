@@ -4,12 +4,13 @@ import { ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { Loading } from '../components/states';
 import { homeFor } from '../routes';
+import { Icon } from '../components/Icon';
 
 export default function LoginPage() {
   const { login, user, restoring } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [tenant, setTenant] = useState('demo');
+  const [tenant, setTenant] = useState('optiflow');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -41,15 +42,31 @@ export default function LoginPage() {
 
   return (
     <main className="login card">
+      <div className="login-brand">
+        <Icon name="route" size={30} />
+        OptiFlow
+      </div>
       <h1>Sign in to OptiFlow</h1>
+      <p className="muted">Access your orders, inventory, and delivery plans</p>
       <form className="form" onSubmit={submit} aria-describedby={error ? 'login-error' : undefined}>
         <label>
           Organization
-          <input value={tenant} onChange={(e) => setTenant(e.target.value)} autoComplete="organization" required />
+          <input
+            value={tenant}
+            onChange={(e) => setTenant(e.target.value)}
+            autoComplete="organization"
+            required
+          />
         </label>
         <label>
           Email
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required />
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            autoComplete="username"
+            required
+          />
         </label>
         <label>
           Password
@@ -70,6 +87,9 @@ export default function LoginPage() {
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
       </form>
+      <p className="login-hint">
+        First time here? A guided tour will introduce your workspace after sign-in.
+      </p>
     </main>
   );
 }
