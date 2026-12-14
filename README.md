@@ -23,6 +23,7 @@ OptiFlow is an algorithm-driven logistics platform designed to transform custome
 - [Development Guidelines](#development-guidelines)
 - [AI Development Experience](#ai-development-experience)
 - [Tasks Completed with Code0](#tasks-completed-with-code0)
+- [Limitations](#limitations)
 
 ## Objectives
 
@@ -222,6 +223,21 @@ with no Redis and no worker, start the API with `DISABLE_REDIS=true`; jobs then 
 Every sample user has the password `optiflow-interview-password`, or whatever `DEMO_PASSWORD` is set
 to.
 
+#### Sample login credentials
+
+Use organization `optiflow` and password `optiflow-interview-password` for every account.
+
+| Role | Email | Opens on | What the role can do |
+|---|---|---|---|
+| Admin | `admin@optiflow.test` | Overview | Everything: users, warehouses, products, fleet, road graph, planning, audit log |
+| Dispatcher | `dispatcher@optiflow.test` | Overview | Orders, reservations, planning, approval, dispatch, trip simulation |
+| Warehouse operator | `warehouse-operator@optiflow.test` | Inventory | Stock receipts and adjustments, reserving orders; cannot publish plans |
+| Analyst | `analyst@optiflow.test` | Overview | View dashboards, orders and plans (no changes); run benchmarks in the lab |
+| Driver | `driver01@optiflow.test` … `driver20@optiflow.test` | My trips | Only their own assigned trips: acknowledge, start, arrive, deliver, report failure |
+
+These are local demo accounts with a published password. Never use them, or `pnpm seed`, on a
+shared or production system.
+
 1. Sign in with organization `optiflow`, email `dispatcher@optiflow.test`, and password
    `optiflow-interview-password`.
    - The overview shows open orders, stock and exceptions.
@@ -417,6 +433,52 @@ approved each step, while Code0 did the implementation and verification.
      10 seeded scenarios and measures route-query latency.
    - **Results on synthetic data:** every candidate plan passed validation, and the median
      distance reduction was 20.4% against the PRD's proposed 10% target.
+
+## Limitations
+
+OptiFlow is a portfolio-scale MVP. It is meant to be run and demonstrated on your own machine,
+not used as a production logistics service.
+
+- **Runs locally only.**
+  - **Not hosted:** it runs on your own machine, either through the local dev servers or Docker
+    Compose. There is no public deployment, domain or HTTPS.
+  - **Local services:** the Compose stack exposes the web app, API, MongoDB and Redis on
+    `localhost` only.
+  - **No database passwords:** MongoDB and Redis run without authentication, which is
+    acceptable only on a local machine.
+- **No Google Maps or real road data.**
+  - **Map display:** maps use Leaflet with OpenStreetMap tiles purely as a visual backdrop.
+    There is no Google Maps integration and no paid map API.
+  - **Routing graph:** routes are calculated on a synthetic, seeded road graph (a grid city of
+    about 2,000 nodes with one-way streets and a small disconnected island), not on real
+    streets.
+  - **No address lookup:** delivery addresses are not converted to coordinates. A destination
+    is a graph node or a latitude/longitude pair, snapped to the nearest node.
+  - **No traffic:** travel times come from the graph's fixed edge times, not from live or
+    historical traffic.
+- **Synthetic demo data.**
+  - **Demo dataset:** warehouses, vehicles, drivers and orders are generated, not real.
+  - **Benchmark results:** the figures in `fixtures/reports/demo-benchmark.md` come from that
+    synthetic data on one machine. They are not evidence of real-world savings.
+- **Simulated tracking.**
+  - **No live GPS:** vehicle positions come from driver events in the app or from the built-in
+    trip simulator.
+  - **ETAs:** estimates based on the planned route, not guarantees.
+- **Simplified operations.**
+  - **Time zones:** all times are UTC; there is no time-zone support.
+  - **Depots:** each order is served from one warehouse.
+  - **Trips:** every trip starts and ends at that warehouse.
+- **Features not yet built.**
+  - Automatic replanning after road closures or breakdowns.
+  - Retrying a failed delivery.
+  - Fuzzy search.
+  - Live GPS ingestion.
+  - The optional algorithm-lab extras from the PRD.
+- **Single-instance assumptions.** Rate limits and the route cache are held in memory per API
+  process. Running several API instances would need shared, Redis-backed versions.
+
+The full list, with the reasoning behind each decision, is in `docs/limitations.md` and
+`docs/decisions.md`.
 
 ## Documentation
 
