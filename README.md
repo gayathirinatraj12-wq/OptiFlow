@@ -21,6 +21,8 @@ OptiFlow is an algorithm-driven logistics platform designed to transform custome
 - [Testing and Benchmarking](#testing-and-benchmarking)
 - [Development Roadmap](#development-roadmap)
 - [Development Guidelines](#development-guidelines)
+- [AI Development Experience](#ai-development-experience)
+- [Tasks Completed with Code0](#tasks-completed-with-code0)
 
 ## Objectives
 
@@ -325,6 +327,96 @@ The 10-week MVP estimate assumes one developer with full-stack familiarity. The 
 - Validate feasibility before publishing plans and report unserved orders explicitly.
 - Run tests, linting, type checking and build verification before declaring work complete.
 - Never fabricate benchmark results or claim unverified features.
+
+## AI Development Experience
+
+OptiFlow was built with **Code0** (CodeZero), an AI coding agent running in VS Code. Code0
+follows a plan-first workflow: it reads the requirements, asks the developer about the
+decisions that are theirs to make, writes a plan, and waits for a human to approve that plan
+before changing any code. Throughout the build, the developer made the product decisions and
+approved each step, while Code0 did the implementation and verification.
+
+**How the work was organised**
+
+- **Requirements to plan.** Code0 extracted the PRD from `OptiFlow_PRD.docx`. It then asked
+  four decisions:
+  - scope: the full P0 MVP, delivered in stages;
+  - Docker for MongoDB and Redis;
+  - pnpm with Vitest;
+  - committing each completed phase to `main`.
+
+  From those answers it produced a six-phase plan with 18 tasks. The developer approved the
+  plan in the Code0 panel before any code was written.
+- **Approved commands only.** After approval, Code0 could run only the verification commands
+  listed in the plan (install, lint, typecheck, tests, build, seed, benchmark, Docker build and
+  git commit). Every task was closed with evidence: the command that was run and its result.
+- **One commit per phase.** Each phase was committed to `main` only after lint, typecheck and
+  the relevant tests passed.
+- **Specialist review.** Before the final commit, Code0 had two read-only reviewers check the
+  code, a security reviewer and a code reviewer. It confirmed each finding against the code,
+  fixed it, and added a regression test.
+- **Honest reporting.** Code0 reported the problems it hit along the way rather than working
+  around them silently:
+  - Windows Application Control blocked Rollup's native binary; the fix was a WebAssembly
+    override.
+  - Docker Hub DNS lookups failed intermittently; retries succeeded.
+  - Code0 accidentally overwrote the original README, then restored it.
+  - Tests failed after changes made outside Code0; it stopped and reported them.
+
+  Benchmark figures in this repository are measured, not estimated.
+
+**What worked well, and what to watch**
+
+- **Strengths.**
+  - The approval gate kept the scope tied to the PRD.
+  - Property tests against exact oracles caught algorithm errors early.
+  - The independent reviews found real bugs that the passing test suite had missed.
+- **Limits.**
+  - AI-written code still needs review. The reviews found two stock-correctness bugs and
+    several security gaps after all the tests were green.
+  - Long sessions also hit the tool's daily usage limit.
+
+## Tasks Completed with Code0
+
+1. **Turning the PRD into an approved, phased plan.**
+   - **Input:** the 12-section PRD.
+   - **What Code0 did:** read it, asked the open decisions, and wrote a six-phase plan covering
+     foundation, algorithm engine, API, planning and dispatch, web app, and demo and docs.
+     Each phase was mapped to the PRD's acceptance criteria and had its own verification
+     commands.
+2. **Building the optimization engine (`packages/algorithms`).**
+   - **Algorithms:** Dijkstra and A* with admissible heuristics, the Hungarian algorithm,
+     0/1 knapsack, directed 2-opt, Held–Karp, and cheapest-insertion planning.
+   - **Plan checker:** an independent plan validator.
+   - **Tests:** property tests compare the results against exact oracles: Floyd–Warshall,
+     brute-force assignment and subset enumeration.
+3. **Concurrency-safe stock reservation and dispatch.**
+   - **Reservations:** transactional, conditional MongoDB updates guarantee that two orders
+     competing for the last unit cannot both reserve it (AC-01).
+   - **Approval:** a plan is approved only after the versions of every input are revalidated,
+     so stale plans are rejected (AC-14).
+   - **Dispatch:** dispatch is idempotent and never decrements stock twice (AC-17).
+   - **Tests:** each guarantee is covered by integration tests against a real replica set.
+4. **Security and correctness review, then fixes.**
+   - **Security findings:**
+     - an out-of-memory risk in the login rate limiter;
+     - a rate-limit bypass through `X-Forwarded-For`;
+     - account enumeration through response timing;
+     - unsafe Docker Compose defaults;
+     - unfair job queues across tenants.
+   - **Correctness findings:**
+     - a reservation could expire while its order was planned, after which dispatch skipped
+       consuming the stock;
+     - idempotency keys could stay locked after a crash;
+     - vehicles could be double-booked.
+   - **Outcome:** every finding was fixed and covered by a regression test.
+5. **Demo data and measured benchmarks.**
+   - **Demo data:** a deterministic seed for the PRD's demo scenario (3 warehouses, 20 vehicles,
+     100 orders).
+   - **Benchmark:** `pnpm demo:benchmark` compares the baseline with the optimized planner on
+     10 seeded scenarios and measures route-query latency.
+   - **Results on synthetic data:** every candidate plan passed validation, and the median
+     distance reduction was 20.4% against the PRD's proposed 10% target.
 
 ## Documentation
 
