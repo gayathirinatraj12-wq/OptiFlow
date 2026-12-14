@@ -421,7 +421,3 @@ approved each step, while Code0 did the implementation and verification.
 ## Documentation
 
 The OptiFlow Product Requirements Document (PRD v1.0) is the primary functional specification. Defaults chosen where the PRD leaves decisions open are recorded in `docs/decisions.md`; architecture, API, security and testing documentation is maintained in `docs/` as development progresses.
-
-## License
-
-License not yet selected. Confirm licensing for the project and any imported map or road-network data before public distribution.
